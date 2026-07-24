@@ -780,7 +780,12 @@ void CLG_(init_fn_array)(fn_array*);
 void CLG_(copy_current_fn_array)(fn_array* dst);
 fn_array* CLG_(get_current_fn_array)(void);
 void CLG_(set_current_fn_array)(fn_array*);
-UInt* CLG_(get_fn_entry)(Int n);
+
+/* The active function array (function number -> active count). This is on
+ * the per-BB hot path (setup_bbcc, get_cxt, ...), so the accessor is inlined
+ * (see CLG_(get_fn_entry) below) to avoid a cross-TU function call for what
+ * is a single array index. */
+extern fn_array CLG_(current_fn_active);
 
 void      CLG_(init_obj_table)(void);
 obj_node* CLG_(get_obj_node)(DebugInfo* si);
@@ -946,6 +951,17 @@ void CLG_(print_short_jcc)(jCC* jcc);
 void CLG_(print_stackentry)(int s, int sp);
 void CLG_(print_addr)(Addr addr);
 void CLG_(print_addr_ln)(Addr addr);
+
+/* Inlined hot-path accessor for the active function array. Defined after
+ * CLG_ASSERT and the debug.c declarations it uses. Called once per basic
+ * block from setup_bbcc() (and from get_cxt/push_cxt), previously as an
+ * out-of-line cross-TU call in fn.c. */
+static __inline__
+UInt* CLG_(get_fn_entry)(Int n)
+{
+  CLG_ASSERT(n < CLG_(current_fn_active).size);
+  return CLG_(current_fn_active).array + n;
+}
 
 void* CLG_(malloc)(const HChar* cc, UWord s, const HChar* f);
 void* CLG_(free)(void* p, const HChar* f);
