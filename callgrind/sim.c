@@ -1058,13 +1058,40 @@ const HChar* cacheRes(CacheModelResult r)
     return "??";
 }
 
+/* Dispatch to the selected simulator. The default simple model is
+ * called directly so that it can be inlined into the log_* handlers,
+ * which run for every guest instruction. */
+static __inline__
+CacheModelResult sim_I1_Read(Addr a, UChar size)
+{
+    if (LIKELY(simulator.I1_Read == cachesim_I1_ref))
+	return cachesim_I1_ref(a, size);
+    return (*simulator.I1_Read)(a, size);
+}
+
+static __inline__
+CacheModelResult sim_D1_Read(Addr a, UChar size)
+{
+    if (LIKELY(simulator.D1_Read == cachesim_D1_ref))
+	return cachesim_D1_ref(a, size);
+    return (*simulator.D1_Read)(a, size);
+}
+
+static __inline__
+CacheModelResult sim_D1_Write(Addr a, UChar size)
+{
+    if (LIKELY(simulator.D1_Write == cachesim_D1_ref))
+	return cachesim_D1_ref(a, size);
+    return (*simulator.D1_Write)(a, size);
+}
+
 VG_REGPARM(1)
 static void log_1I0D(InstrInfo* ii)
 {
     CacheModelResult IrRes;
 
     current_ii = ii;
-    IrRes = (*simulator.I1_Read)(CLG_(bb_base) + ii->instr_offset, ii->instr_size);
+    IrRes = sim_I1_Read(CLG_(bb_base) + ii->instr_offset, ii->instr_size);
 
     CLG_DEBUG(6, "log_1I0D:  Ir  %#lx/%u => %s\n",
               CLG_(bb_base) + ii->instr_offset, ii->instr_size, cacheRes(IrRes));
@@ -1089,9 +1116,9 @@ static void log_2I0D(InstrInfo* ii1, InstrInfo* ii2)
     ULong *global_cost_Ir;
 
     current_ii = ii1;
-    Ir1Res = (*simulator.I1_Read)(CLG_(bb_base) + ii1->instr_offset, ii1->instr_size);
+    Ir1Res = sim_I1_Read(CLG_(bb_base) + ii1->instr_offset, ii1->instr_size);
     current_ii = ii2;
-    Ir2Res = (*simulator.I1_Read)(CLG_(bb_base) + ii2->instr_offset, ii2->instr_size);
+    Ir2Res = sim_I1_Read(CLG_(bb_base) + ii2->instr_offset, ii2->instr_size);
 
     CLG_DEBUG(6, "log_2I0D:  Ir1 %#lx/%u => %s, Ir2 %#lx/%u => %s\n",
               CLG_(bb_base) + ii1->instr_offset, ii1->instr_size, cacheRes(Ir1Res),
@@ -1122,11 +1149,11 @@ static void log_3I0D(InstrInfo* ii1, InstrInfo* ii2, InstrInfo* ii3)
     ULong *global_cost_Ir;
 
     current_ii = ii1;
-    Ir1Res = (*simulator.I1_Read)(CLG_(bb_base) + ii1->instr_offset, ii1->instr_size);
+    Ir1Res = sim_I1_Read(CLG_(bb_base) + ii1->instr_offset, ii1->instr_size);
     current_ii = ii2;
-    Ir2Res = (*simulator.I1_Read)(CLG_(bb_base) + ii2->instr_offset, ii2->instr_size);
+    Ir2Res = sim_I1_Read(CLG_(bb_base) + ii2->instr_offset, ii2->instr_size);
     current_ii = ii3;
-    Ir3Res = (*simulator.I1_Read)(CLG_(bb_base) + ii3->instr_offset, ii3->instr_size);
+    Ir3Res = sim_I1_Read(CLG_(bb_base) + ii3->instr_offset, ii3->instr_size);
 
     CLG_DEBUG(6, "log_3I0D:  Ir1 %#lx/%u => %s, Ir2 %#lx/%u => %s, Ir3 %#lx/%u => %s\n",
               CLG_(bb_base) + ii1->instr_offset, ii1->instr_size, cacheRes(Ir1Res),
@@ -1161,8 +1188,8 @@ static void log_1I1Dr(InstrInfo* ii, Addr data_addr, Word data_size)
     CacheModelResult IrRes, DrRes;
 
     current_ii = ii;
-    IrRes = (*simulator.I1_Read)(CLG_(bb_base) + ii->instr_offset, ii->instr_size);
-    DrRes = (*simulator.D1_Read)(data_addr, data_size);
+    IrRes = sim_I1_Read(CLG_(bb_base) + ii->instr_offset, ii->instr_size);
+    DrRes = sim_D1_Read(data_addr, data_size);
 
     CLG_DEBUG(6, "log_1I1Dr: Ir  %#lx/%u => %s, Dr  %#lx/%ld => %s\n",
               CLG_(bb_base) + ii->instr_offset, ii->instr_size, cacheRes(IrRes),
@@ -1201,7 +1228,7 @@ static void log_0I1Dr(InstrInfo* ii, Addr data_addr, Word data_size)
     CacheModelResult DrRes;
 
     current_ii = ii;
-    DrRes = (*simulator.D1_Read)(data_addr, data_size);
+    DrRes = sim_D1_Read(data_addr, data_size);
 
     CLG_DEBUG(6, "log_0I1Dr: Dr  %#lx/%ld => %s\n",
 	      data_addr, data_size, cacheRes(DrRes));
@@ -1229,8 +1256,8 @@ static void log_1I1Dw(InstrInfo* ii, Addr data_addr, Word data_size)
     CacheModelResult IrRes, DwRes;
 
     current_ii = ii;
-    IrRes = (*simulator.I1_Read)(CLG_(bb_base) + ii->instr_offset, ii->instr_size);
-    DwRes = (*simulator.D1_Write)(data_addr, data_size);
+    IrRes = sim_I1_Read(CLG_(bb_base) + ii->instr_offset, ii->instr_size);
+    DwRes = sim_D1_Write(data_addr, data_size);
 
     CLG_DEBUG(6, "log_1I1Dw: Ir  %#lx/%u => %s, Dw  %#lx/%ld => %s\n",
               CLG_(bb_base) + ii->instr_offset, ii->instr_size, cacheRes(IrRes),
@@ -1263,7 +1290,7 @@ static void log_0I1Dw(InstrInfo* ii, Addr data_addr, Word data_size)
     CacheModelResult DwRes;
 
     current_ii = ii;
-    DwRes = (*simulator.D1_Write)(data_addr, data_size);
+    DwRes = sim_D1_Write(data_addr, data_size);
 
     CLG_DEBUG(6, "log_0I1Dw: Dw  %#lx/%ld => %s\n",
 	      data_addr, data_size, cacheRes(DwRes));
