@@ -2269,6 +2269,8 @@ static void get_cfsi_rd_stats ( const DebugInfo* di,
 void ML_(canonicaliseCFI) ( struct _DebugInfo* di )
 {
    Word  i, j;
+   Bool strictly_increasing = True;
+   Addr prev_base = 0;
    const Addr minAvma = 0;
    const Addr maxAvma = ~minAvma;
 
@@ -2290,6 +2292,9 @@ void ML_(canonicaliseCFI) ( struct _DebugInfo* di )
    for (i = 0; i < (Word)di->cfsi_used; i++) {
       Addr here_min = di->cfsi_rd[i].base;
       Addr here_max = di->cfsi_rd[i].base + di->cfsi_rd[i].len - 1;
+      if (i > 0 && here_min <= prev_base)
+         strictly_increasing = False;
+      prev_base = here_min;
       if (here_min < di->cfsi_minavma)
          di->cfsi_minavma = here_min;
       if (here_max > di->cfsi_maxavma)
@@ -2301,8 +2306,10 @@ void ML_(canonicaliseCFI) ( struct _DebugInfo* di )
                   di->cfsi_used,
                   di->cfsi_minavma, di->cfsi_maxavma);
 
-   /* Sort the cfsi_rd array by base address. */
-   VG_(ssort)(di->cfsi_rd, di->cfsi_used, sizeof(*di->cfsi_rd), compare_DiCfSI);
+   /* Keep the original sort order for ties: overlap truncation below
+      can discard all but the last entry at a given base. */
+   if (!strictly_increasing)
+      VG_(ssort)(di->cfsi_rd, di->cfsi_used, sizeof(*di->cfsi_rd), compare_DiCfSI);
 
    /* If two adjacent entries overlap, truncate the first. */
    for (i = 0; i < (Word)di->cfsi_used-1; i++) {
