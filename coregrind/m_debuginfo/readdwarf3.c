@@ -204,26 +204,31 @@ static void init_Cursor ( /*OUT*/Cursor* c,
    vg_assert(is_sane_Cursor(c));
 }
 
+/* init_Cursor checked sli, barf and barfstr.  Only sli_next changes. */
+static inline Bool is_sane_Cursor_fast ( const Cursor* c ) {
+   return c != NULL && c->sli_next >= c->sli.ioff;
+}
+
 static Bool is_at_end_Cursor ( const Cursor* c ) {
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    return c->sli_next >= c->sli.ioff + c->sli.szB;
 }
 
 static inline ULong get_position_of_Cursor ( const Cursor* c ) {
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    return c->sli_next - c->sli.ioff;
 }
 static inline void set_position_of_Cursor ( Cursor* c, ULong pos ) {
    c->sli_next = c->sli.ioff + pos;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
 }
 static inline void advance_position_of_Cursor ( Cursor* c, ULong delta ) {
    c->sli_next += delta;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
 }
 
 static /*signed*/Long get_remaining_length_Cursor ( const Cursor* c ) {
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    return c->sli.ioff + c->sli.szB - c->sli_next;
 }
 
@@ -240,7 +245,7 @@ static DiCursor get_DiCursor_from_Cursor ( const Cursor* c ) {
    get_UShort/UInt/ULong. */
 static inline UChar get_UChar ( Cursor* c ) {
    UChar r;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    if (c->sli_next + sizeof(UChar) > c->sli.ioff + c->sli.szB) {
       c->barf(c->barfstr);
       /*NOTREACHED*/
@@ -252,7 +257,7 @@ static inline UChar get_UChar ( Cursor* c ) {
 }
 static UShort get_UShort ( Cursor* c ) {
    UShort r;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    if (c->sli_next + sizeof(UShort) > c->sli.ioff + c->sli.szB) {
       c->barf(c->barfstr);
       /*NOTREACHED*/
@@ -264,7 +269,7 @@ static UShort get_UShort ( Cursor* c ) {
 }
 static UInt get_UInt ( Cursor* c ) {
    UInt r;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    if (c->sli_next + sizeof(UInt) > c->sli.ioff + c->sli.szB) {
       c->barf(c->barfstr);
       /*NOTREACHED*/
@@ -276,7 +281,7 @@ static UInt get_UInt ( Cursor* c ) {
 }
 static ULong get_ULong ( Cursor* c ) {
    ULong r;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    if (c->sli_next + sizeof(ULong) > c->sli.ioff + c->sli.szB) {
       c->barf(c->barfstr);
       /*NOTREACHED*/
@@ -318,7 +323,7 @@ static Long get_SLEB128 ( Cursor* c ) {
 }
 static UInt get_UInt3 ( Cursor* c ) {
    UChar c1, c2, c3;
-   vg_assert(is_sane_Cursor(c));
+   vg_assert(is_sane_Cursor_fast(c));
    if (c->sli_next + 3 > c->sli.ioff + c->sli.szB) {
       c->barf(c->barfstr);
       /*NOTREACHED*/
