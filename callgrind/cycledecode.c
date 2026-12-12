@@ -49,6 +49,60 @@ static const int clg_lut_nrange =
 
 static ClgCdStats stats;
 
+/* Direct-mapped decode cache keyed on raw instruction bytes (up to 8 bytes).
+ * clg_cs_bridge_decode always decodes at addr=0, so (ct, cl, tier) is a pure
+ * function of (bytes[0..len-1], len). Covers all arm64 instructions (4 bytes)
+ * and the vast majority of x86-64 instructions. */
+#define CLG_CD_CACHE_BITS 12
+#define CLG_CD_CACHE_SIZE (1u << CLG_CD_CACHE_BITS)
+#define CLG_CD_CACHE_MASK (CLG_CD_CACHE_SIZE - 1u)
+
+typedef enum {
+   CLG_CD_TIER_EXACT = 0,
+   CLG_CD_TIER_WIDTH,
+   CLG_CD_TIER_DEFAULT,
+   CLG_CD_TIER_DECODE_FAIL,
+   CLG_CD_TIER_MISS,
+} ClgCdTier;
+
+typedef struct {
+   uint64_t key;
+   uint16_t ct;
+   uint16_t cl;
+   uint8_t  len; /* 0 == empty slot */
+   uint8_t  tier;
+} ClgCdCacheEntry;
+
+static ClgCdCacheEntry decode_cache[CLG_CD_CACHE_SIZE];
+
+static inline uint64_t pack_insn_bytes(const unsigned char* bytes, unsigned len)
+{
+   uint64_t k = 0;
+   switch (len) {
+   case 8: k |= (uint64_t)bytes[7] << 56; /* fall through */
+   case 7: k |= (uint64_t)bytes[6] << 48; /* fall through */
+   case 6: k |= (uint64_t)bytes[5] << 40; /* fall through */
+   case 5: k |= (uint64_t)bytes[4] << 32; /* fall through */
+   case 4: k |= (uint64_t)bytes[3] << 24; /* fall through */
+   case 3: k |= (uint64_t)bytes[2] << 16; /* fall through */
+   case 2: k |= (uint64_t)bytes[1] << 8;  /* fall through */
+   case 1: k |= (uint64_t)bytes[0];       break;
+   default: break;
+   }
+   return k;
+}
+
+static inline void count_tier(ClgCdTier tier)
+{
+   switch (tier) {
+   case CLG_CD_TIER_EXACT:       stats.hit_exact++;   break;
+   case CLG_CD_TIER_WIDTH:       stats.hit_width++;   break;
+   case CLG_CD_TIER_DEFAULT:     stats.hit_default++; break;
+   case CLG_CD_TIER_DECODE_FAIL: stats.decode_fail++; break;
+   case CLG_CD_TIER_MISS:        stats.miss++;        break;
+   }
+}
+
 /*------------------------------------------------------------*/
 /*--- Lookup                                                -*/
 /*------------------------------------------------------------*/
@@ -307,36 +361,62 @@ void clg_cycle_cost(const unsigned char* bytes,
 {
    stats.decoded++;
 
+   ClgCdCacheEntry* slot = 0;
+   uint64_t         key  = 0;
+   if (len >= 1 && len <= 8) {
+      key = pack_insn_bytes(bytes, len);
+      uint64_t h = (key ^ ((uint64_t)len << 56)) * 0x9E3779B97F4A7C15ULL;
+      slot       = &decode_cache[(h >> (64 - CLG_CD_CACHE_BITS)) & CLG_CD_CACHE_MASK];
+      if (slot->len == len && slot->key == key) {
+         count_tier((ClgCdTier)slot->tier);
+         *ct = slot->ct;
+         *cl = slot->cl;
+         return;
+      }
+   }
+
+   unsigned  res_ct = CLG_CD_FALLBACK_CT;
+   unsigned  res_cl = CLG_CD_FALLBACK_CL;
+   ClgCdTier tier;
+
    const cs_insn* in = clg_cs_bridge_decode(bytes, len);
    if (!in) {
-      stats.decode_fail++;
-      goto fallback;
-   }
-
-   unsigned      id  = in->id;
-   unsigned      sig = compute_sig(in);
-   unsigned      any = sig_any_width(sig);
-   const ClgRow* row;
-
-   /* exact -> width-agnostic -> per-instruction default -> miss */
-   if ((row = row_for(id, sig))) {
-      stats.hit_exact++;
-   } else if (any != sig && (row = row_for(id, any))) {
-      stats.hit_width++;
-   } else if ((row = row_for(id, 0))) {
-      stats.hit_default++;
+      tier = CLG_CD_TIER_DECODE_FAIL;
    } else {
-      stats.miss++;
-      goto fallback;
+      unsigned      id  = in->id;
+      unsigned      sig = compute_sig(in);
+      unsigned      any = sig_any_width(sig);
+      const ClgRow* row;
+
+      /* exact -> width-agnostic -> per-instruction default -> miss */
+      if ((row = row_for(id, sig))) {
+         tier   = CLG_CD_TIER_EXACT;
+         res_ct = row->cy; /* throughput-bound (reciprocal throughput) */
+         res_cl = row->cl; /* latency-bound */
+      } else if (any != sig && (row = row_for(id, any))) {
+         tier   = CLG_CD_TIER_WIDTH;
+         res_ct = row->cy;
+         res_cl = row->cl;
+      } else if ((row = row_for(id, 0))) {
+         tier   = CLG_CD_TIER_DEFAULT;
+         res_ct = row->cy;
+         res_cl = row->cl;
+      } else {
+         tier = CLG_CD_TIER_MISS;
+      }
    }
 
-   *ct = row->cy; /* throughput-bound (reciprocal throughput) */
-   *cl = row->cl; /* latency-bound */
-   return;
+   count_tier(tier);
+   if (slot && res_ct <= 0xFFFFu && res_cl <= 0xFFFFu) {
+      slot->key  = key;
+      slot->ct   = (uint16_t)res_ct;
+      slot->cl   = (uint16_t)res_cl;
+      slot->len  = (uint8_t)len;
+      slot->tier = (uint8_t)tier;
+   }
 
-fallback:
-   *ct = CLG_CD_FALLBACK_CT;
-   *cl = CLG_CD_FALLBACK_CL;
+   *ct = res_ct;
+   *cl = res_cl;
 }
 
 void clg_cycledecode_stats(ClgCdStats* out)
