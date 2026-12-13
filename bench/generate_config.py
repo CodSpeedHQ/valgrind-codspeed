@@ -14,12 +14,14 @@ Then run the benchmarks with:
 
 import argparse
 import json
+import platform
 import subprocess
 import sys
 
 # Commands to profile.
 COMMANDS = [
-    "testdata/take_strings-aarch64 varbinview_non_null",
+    # Prebuilt for aarch64 and x86_64; pick the one matching the host.
+    f"testdata/take_strings-{platform.machine()} varbinview_non_null",
     "echo Hello, World!",
     "python3 testdata/test.py",
     "stress-ng --cpu 1 --cpu-ops 10",
