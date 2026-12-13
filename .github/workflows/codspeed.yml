@@ -13,7 +13,9 @@ on:
 
 jobs:
   benchmarks:
-    runs-on: codspeed-macro
+    # Gen 2 macro runner (x86-64, Ryzen 9950X). The bare `codspeed-macro`
+    # label is Gen 1 (arm64 Graviton).
+    runs-on: codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
     # Bumped from 15m: the walltime benchmarks now run a minimum number of
     # rounds (see the "Generate CodSpeed config" step) instead of a single
     # sample, which increases the benchmarking phase's duration. With no
