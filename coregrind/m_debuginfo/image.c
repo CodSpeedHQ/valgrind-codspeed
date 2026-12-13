@@ -480,6 +480,17 @@ static inline Bool is_in_CEnt ( const CEnt* cent, DiOffT off )
    return off - cent->off < cent->used;
 }
 
+/* Is the whole range [off, off+size) inside this CEnt?  |size| must be
+   at least 1. */
+static inline Bool is_range_in_CEnt ( const CEnt* cent, DiOffT off,
+                                      SizeT size )
+{
+   /* |delta| is unsigned, so -- exactly as in is_in_CEnt above -- a
+      single comparison rules out offsets below cent->off as well. */
+   DiOffT delta = off - cent->off;
+   return delta < cent->used && size <= (SizeT)(cent->used - delta);
+}
+
 /* Returns pointer to CSlc or NULL */
 static inline CSlc* find_cslc ( DiImage* img, DiOffT off )
 {
@@ -1186,9 +1197,26 @@ void ML_(img_get)(/*OUT*/void* dst,
    vg_assert(img != NULL);
    vg_assert(size > 0);
    ensure_valid(img, offset, size, "ML_(img_get)");
+   UChar* dstU = (UChar*)dst;
    SizeT i;
+   /* Fast path: the whole range lives in the cache entry at position
+      zero.  That's the overwhelmingly common case, since readers walk
+      sequentially through a section, and it lets us copy the range in
+      one go instead of doing a cache lookup for every single byte. */
+   const CEnt* ce = img->ces[0];
+   if (LIKELY(is_range_in_CEnt(ce, offset, size))) {
+      const UChar* src = &ce->data[offset - ce->off];
+      if (size > 8) {
+         VG_(memcpy)(dstU, src, size);
+      } else {
+         for (i = 0; i < size; i++) {
+            dstU[i] = src[i];
+         }
+      }
+      return;
+   }
    for (i = 0; i < size; i++) {
-      ((UChar*)dst)[i] = get(img, offset + i);
+      dstU[i] = get(img, offset + i);
    }
 }
 
@@ -1221,8 +1249,25 @@ SizeT ML_(img_strlen)(DiImage* img, DiOffT off)
 {
    ensure_valid(img, off, 1, "ML_(img_strlen)");
    SizeT i = 0;
-   while (get(img, off + i) != 0) i++;
-   return i;
+   while (True) {
+      /* Scan for the terminator inside the cache entry at position zero,
+         which avoids a cache lookup for every byte of the string. */
+      const CEnt* ce = img->ces[0];
+      DiOffT delta = off + i - ce->off;
+      if (LIKELY(delta < ce->used)) {
+         const UChar* p      = &ce->data[delta];
+         SizeT        nAvail = (SizeT)(ce->used - delta);
+         SizeT        j      = 0;
+         while (j < nAvail && p[j] != 0) j++;
+         i += j;
+         if (j < nAvail) return i;
+         /* The string runs past the end of this entry.  Fetching the
+            next byte through |get| pulls the entry containing it into
+            position zero, so the scan above can resume there. */
+      }
+      if (get(img, off + i) == 0) return i;
+      i++;
+   }
 }
 
 HChar* ML_(img_strdup)(DiImage* img, const HChar* cc, DiOffT offset)
@@ -1230,9 +1275,8 @@ HChar* ML_(img_strdup)(DiImage* img, const HChar* cc, DiOffT offset)
    ensure_valid(img, offset, 1, "ML_(img_strdup)");
    SizeT  len = ML_(img_strlen)(img, offset);
    HChar* res = ML_(dinfo_zalloc)(cc, len+1);
-   SizeT  i;
-   for (i = 0; i < len; i++) {
-      res[i] = get(img, offset+i);
+   if (len > 0) {
+      ML_(img_get)(res, img, offset, len);
    }
    vg_assert(res[len] == 0);
    return res;
