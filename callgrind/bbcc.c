@@ -817,7 +817,10 @@ void CLG_(setup_bbcc)(BB* bb)
   CLG_ASSERT(CLG_(current_fn_stack).top > CLG_(current_fn_stack).bottom);
   
   /* If there is a fresh instrumented BBCC, assign current context */
-  bbcc = CLG_(get_bbcc)(bb);
+  bbcc = bb->bbcc_list;
+  CLG_DEBUGIF(3) bbcc = 0; /* Keep get_bbcc's lookup trace. */
+  if (UNLIKELY(!bbcc))
+    bbcc = CLG_(get_bbcc)(bb);
   if (bbcc->cxt == 0) {
     CLG_ASSERT(bbcc->rec_array == 0);
       
