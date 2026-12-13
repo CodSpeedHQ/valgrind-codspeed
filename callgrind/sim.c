@@ -1017,30 +1017,25 @@ void cacheuse_finish(void)
 /*------------------------------------------------------------*/
 
 
+__attribute__((always_inline))
 static __inline__
 void inc_costs(CacheModelResult r, ULong* c1, ULong* c2)
 {
-    switch(r) {
-	case WriteBackMemAccess:
-	    if (clo_simulate_writeback) {
-		c1[3]++;
-		c2[3]++;
-	    }
-	    // fall through
+    c1[0]++;
+    c2[0]++;
+    if (LIKELY(r == L1_Hit))
+        return;
 
-	case MemAccess:
-	    c1[2]++;
-	    c2[2]++;
-	    // fall through
+    c1[1]++;
+    c2[1]++;
+    if (r == LL_Hit)
+        return;
 
-	case LL_Hit:
-	    c1[1]++;
-	    c2[1]++;
-	    // fall through
-
-	default:
-	    c1[0]++;
-	    c2[0]++;
+    c1[2]++;
+    c2[2]++;
+    if (r == WriteBackMemAccess && clo_simulate_writeback) {
+        c1[3]++;
+        c2[3]++;
     }
 }
 
