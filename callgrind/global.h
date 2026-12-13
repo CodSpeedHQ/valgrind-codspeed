@@ -800,7 +800,7 @@ BBCC* CLG_(get_bbcc)(BB* bb);
 BBCC** CLG_(new_recursion)(int size);
 void CLG_(insert_bbcc_into_hash)(BBCC* bbcc);
 BBCC* CLG_(clone_bbcc)(BBCC* orig, Context* cxt, Int rec_index);
-void CLG_(setup_bbcc)(BB* bb) VG_REGPARM(1);
+void CLG_(setup_bbcc)(BB* bb, Addr sp) VG_REGPARM(2);
 
 
 /* from jumps.c */
