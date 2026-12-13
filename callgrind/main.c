@@ -958,7 +958,7 @@ void addConstMemStoreStmt( IRSB* bbOut, UWord addr, UInt val, IRType hWordTy)
 }   
 
 
-/* add helper call to setup_bbcc, with pointer to BB struct as argument
+/* add helper call to setup_bbcc, passing the BB and guest stack pointer
  *
  * precondition for setup_bbcc:
  * - jmps_passed has number of cond.jumps passed in last executed BB
@@ -979,14 +979,20 @@ void addConstMemStoreStmt( IRSB* bbOut, UWord addr, UInt val, IRType hWordTy)
  *   attached
  */
 static
-void addBBSetupCall(ClgState* clgs)
+void addBBSetupCall(ClgState* clgs, const VexGuestLayout* layout, IRType hWordTy)
 {
    IRDirty* di;
+   IRTemp   t_sp;
    IRExpr  *arg1, **argv;
 
+   tl_assert(layout->sizeof_SP == sizeofIRType(hWordTy));
+   t_sp = newIRTemp(clgs->sbOut->tyenv, hWordTy);
+   addStmtToIRSB( clgs->sbOut,
+                  IRStmt_WrTmp(t_sp, IRExpr_Get(layout->offset_SP, hWordTy)) );
+
    arg1 = mkIRExpr_HWord( (HWord)clgs->bb );
-   argv = mkIRExprVec_1(arg1);
-   di = unsafeIRDirty_0_N( 1, "setup_bbcc",
+   argv = mkIRExprVec_2(arg1, IRExpr_RdTmp(t_sp));
+   di = unsafeIRDirty_0_N( 2, "setup_bbcc",
 			      VG_(fnptr_to_fnentry)( & CLG_(setup_bbcc) ),
 			      argv);
    addStmtToIRSB( clgs->sbOut, IRStmt_Dirty(di) );
@@ -1050,7 +1056,7 @@ IRSB* CLG_(instrument)( VgCallbackClosure* closure,
     */
    clgs.bb = CLG_(get_bb)(origAddr, sbIn, &(clgs.seen_before));
 
-   addBBSetupCall(&clgs);
+   addBBSetupCall(&clgs, layout, hWordTy);
 
    // Set up running state
    clgs.events_used = 0;

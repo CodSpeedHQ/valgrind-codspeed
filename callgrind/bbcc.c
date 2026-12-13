@@ -559,12 +559,11 @@ static void handleUnderflow(BB* bb)
  * pointer to costs for current thread/context/recursion level
  */
 
-VG_REGPARM(1)
-void CLG_(setup_bbcc)(BB* bb)
+VG_REGPARM(2)
+void CLG_(setup_bbcc)(BB* bb, Addr sp)
 {
   BBCC *bbcc, *last_bbcc;
   Bool  call_emulation = False, delayed_push = False, skip = False;
-  Addr sp;
   BB* last_bb;
   ThreadId tid;
   ClgJumpKind jmpkind;
@@ -593,7 +592,6 @@ void CLG_(setup_bbcc)(BB* bb)
   CLG_ASSERT(VG_(get_running_tid)() == CLG_(current_tid));
 #endif
 
-  sp = VG_(get_SP)(tid);
   last_bbcc = CLG_(current_state).bbcc;
   last_bb = last_bbcc ? last_bbcc->bb : 0;
 
