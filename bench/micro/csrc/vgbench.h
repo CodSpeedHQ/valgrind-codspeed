@@ -1,8 +1,4 @@
-/* The C API the Rust benchmarks call. bindgen reads only this header.
- *
- * Each function wraps Valgrind code under test. Benchmarks are identified by
- * their Rust names, so when an optimization changes an internal signature,
- * update the wrapper here and keep the benchmark unchanged. */
+/* bindgen input for the Rust microbenchmarks. */
 
 #ifndef VGBENCH_H
 #define VGBENCH_H
@@ -10,16 +6,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/*------------------------------------------------------------*/
-/*--- Debuginfo image reader (coregrind/m_debuginfo/image.c)  */
-/*------------------------------------------------------------*/
+/* Debuginfo image reader (coregrind/m_debuginfo/image.c) */
 
 typedef struct vgb_image vgb_image;
 
 /* ML_(img_from_local_file). NULL if the file cannot be opened. */
 vgb_image* vgb_image_open(const char* path);
-/* ML_(img_done). */
-void vgb_image_close(vgb_image* img);
+void       vgb_image_close(vgb_image* img);
 
 /* ML_(img_mark_compressed_part) for an SHF_COMPRESSED section whose payload
  * (after the Elf64_Chdr) is at [off, off+size_c). Returns the image offset at
@@ -57,20 +50,11 @@ uint64_t vgb_image_strlen_all(vgb_image* img, uint64_t off, uint64_t len);
  * length. */
 uint64_t vgb_image_strdup_all(vgb_image* img, uint64_t off, uint64_t len);
 
-/*------------------------------------------------------------*/
-/*--- Callgrind setup (shared by block entry and cache sim)   */
-/*------------------------------------------------------------*/
-
-/* Initializes Callgrind's global state once per process, as
- * pre_clo_init/post_clo_init do, with `args` parsed by the real option parser
- * (e.g. "--cache-sim=yes"). Returns 0 on success. */
+/* Initializes Callgrind once per process using its option parser. Returns 0 on
+ * success. */
 int vgb_clg_init(const char* const* args, size_t nargs);
 
-/*------------------------------------------------------------*/
-/*--- Block entry (callgrind/bbcc.c CLG_(setup_bbcc))         */
-/*------------------------------------------------------------*/
-
-/* Control flow shapes of the guest program a block-entry trace follows. */
+/* Block entry (callgrind/bbcc.c) */
 typedef enum {
    /* One function: a 4-block loop, no calls. */
    VGB_SHAPE_LOOP,
@@ -93,9 +77,7 @@ vgb_program* vgb_program_new(vgb_shape shape, uint32_t steps);
  * of block executions Callgrind counted. */
 uint64_t vgb_program_run(vgb_program* prog);
 
-/*------------------------------------------------------------*/
-/*--- Cache simulation (callgrind/sim.c log_* helpers)        */
-/*------------------------------------------------------------*/
+/* Cache simulation (callgrind/sim.c) */
 
 typedef enum {
    VGB_ACCESS_NONE,  /* instruction fetch only: log_1I0D  */
@@ -113,8 +95,7 @@ typedef struct {
 
 typedef struct vgb_trace vgb_trace;
 
-/* Prepares the per-instruction InstrInfo Callgrind's helpers take. Needs
- * vgb_clg_init with --cache-sim=yes. */
+/* Borrows `accesses` for the trace's lifetime. Requires --cache-sim=yes. */
 vgb_trace* vgb_trace_new(const vgb_access* accesses, size_t n);
 
 /* Calls the cache simulator's log_* helper for every access, through the
@@ -134,11 +115,7 @@ typedef struct {
 /* Replays the trace once and returns its data references and misses. */
 vgb_data_misses vgb_trace_data_misses(vgb_trace* trace);
 
-/*------------------------------------------------------------*/
-/*--- Cycle estimation (callgrind/cycledecode.c)              */
-/*------------------------------------------------------------*/
-
-/* clg_cycledecode_init. Returns 0 on success. */
+/* Cycle estimation (callgrind/cycledecode.c) */
 int vgb_cycle_init(void);
 
 /* Splits `code` into instructions with Capstone and stores their lengths in
@@ -151,17 +128,9 @@ vgb_cycle_split(const uint8_t* code, size_t len, uint8_t* lens, size_t max);
  * in `code` with lengths `lens`. Returns the summed cost. */
 uint64_t vgb_cycle_cost_all(const uint8_t* code, const uint8_t* lens, size_t n);
 
-/*------------------------------------------------------------*/
-/*--- VEX translation (VEX/priv/main_main.c LibVEX_Translate) */
-/*------------------------------------------------------------*/
-
-/* The guest code is `code`, mapped at guest address `guest_addr`. Blocks are
- * translated with the VexControl, VexAbiInfo and callbacks
- * coregrind/m_translate.c VG_(translate) uses for Callgrind on amd64-linux
- * (no chasing, no unrolling, sp-at-mem-access, file-backed code without
- * self-checks), fixed AVX2-era hwcaps, and the identity instrumentation of
- * --tool=none: CLG_(instrument) lives in callgrind/main.c, which the crate
- * does not build, so its IR is not part of the measurement. */
+/* VEX translation uses Callgrind's amd64-linux settings and fixed guest hwcaps.
+ * Instrumentation is the identity pass from --tool=none; these measurements
+ * do not include CLG_(instrument). */
 
 /* LibVEX_Init, once per process. Returns 0 on success. */
 int vgb_vex_init(void);

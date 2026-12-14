@@ -29,7 +29,8 @@ jobs:
           - "3.25.1"
           - "local"
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
         with:
           lfs: true
           submodules: recursive
@@ -49,7 +50,7 @@ jobs:
       - name: Cache Valgrind build
         uses: actions/cache@v4
         id: valgrind-cache
-        with:
+        with: &valgrind-cache
           # `.capstone` is the cycle-estimation decoder prefix; its absolute path
           # is baked into the Makefile's -I flags, so `make install` (which may
           # recompile cycledecode.o) needs it present. It is built outside
@@ -128,87 +129,51 @@ jobs:
           mode: walltime
           config: bench/codspeed.yml
 
-  # Micro-benchmarks of Valgrind internals (bench/micro): the code under test
-  # is compiled into a host library and benchmarked in CPU simulation, which
-  # is deterministic, so changes far below walltime noise still show up.
   micro-benchmarks:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
     permissions:
       contents: read
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: micro-benchmarks
+            mode: simulation
+            runner: ubuntu-latest
+            timeout: 360
+            targets: --bench block_entry --bench cache_sim --bench cycle_decode --bench debuginfo_image --bench vex_translate
+          - name: guest-workloads
+            mode: walltime
+            runner: codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
+            timeout: 30
+            targets: --bench guest_workloads
+            valgrind: local
     steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-          submodules: recursive
-
-      # automake/autoconf: build.rs configures the tree. libclang: bindgen.
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y automake autoconf libclang-dev
-
-      - uses: moonrepo/setup-rust@v1
-        with:
-          bins: cargo-codspeed
-          cache: false
-
-      # guest_workloads runs the real Valgrind; it is walltime-only.
-      - name: Build the benchmarks
-        working-directory: bench/micro
-        run: >-
-          cargo codspeed build -m simulation
-          --bench block_entry
-          --bench cache_sim
-          --bench cycle_decode
-          --bench debuginfo_image
-          --bench vex_translate
-
-      - name: Run the benchmarks
-        uses: CodSpeedHQ/action@main
-        with:
-          mode: simulation
-          working-directory: bench/micro
-          run: cargo codspeed run
-
-  # The guest programs of bench/micro under this tree's Valgrind, in walltime
-  # on the macro runner: whole runs where one part of Callgrind dominates.
-  guest-workloads:
-    runs-on: codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-          submodules: recursive
+      - *checkout
       - uses: extractions/setup-just@v3
-
-      # Same cache as the `local` entry of the benchmarks job.
-      - name: Cache Valgrind build
-        uses: actions/cache@v4
+        if: matrix.valgrind == 'local'
+      - uses: actions/cache@v4
+        if: matrix.valgrind == 'local'
         id: valgrind-cache
-        with:
-          path: |
-            /tmp/valgrind-build
-            .capstone
-          key: valgrind-local-${{ runner.os }}-${{ runner.arch }}-v2-${{ hashFiles('coregrind/**', 'include/**', 'VEX/**', 'cachegrind/**', 'callgrind/**', 'dhat/**', 'drd/**', 'helgrind/**', 'lackey/**', 'massif/**', 'memcheck/**', 'none/**', 'exp-bbv/**', 'auxprogs/**', '*.ac', '*.am', '*.in', 'autogen.sh', 'configure*') }}
+        with: *valgrind-cache
 
-      # automake/autoconf: Valgrind and bench/micro's build.rs. libclang: bindgen.
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get remove -y valgrind || true
           sudo apt-get install -y build-essential automake autoconf libclang-dev
 
       - name: Build Valgrind
-        if: steps.valgrind-cache.outputs.cache-hit != 'true'
+        if: matrix.valgrind == 'local' && steps.valgrind-cache.outputs.cache-hit != 'true'
         run: just build local
 
       - name: Install Valgrind
-        run: just install local
+        if: matrix.valgrind == 'local'
+        run: |
+          just install local
+          echo "VALGRIND=/usr/local/bin/valgrind" >> "$GITHUB_ENV"
 
       - uses: moonrepo/setup-rust@v1
         with:
@@ -217,13 +182,10 @@ jobs:
 
       - name: Build the benchmarks
         working-directory: bench/micro
-        run: cargo codspeed build -m walltime --bench guest_workloads
+        run: cargo codspeed build -m ${{ matrix.mode }} ${{ matrix.targets }}
 
-      - name: Run the benchmarks
-        uses: CodSpeedHQ/action@main
-        env:
-          VALGRIND: /usr/local/bin/valgrind
+      - uses: CodSpeedHQ/action@main
         with:
-          mode: walltime
+          mode: ${{ matrix.mode }}
           working-directory: bench/micro
           run: cargo codspeed run
