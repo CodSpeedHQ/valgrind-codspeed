@@ -58,6 +58,12 @@ void CLG_(collectBlockInfo)(IRSB* sbIn,
 /* No object has debuginfo: every block belongs to the "???" object and is
  * named from the synthetic symbol table. */
 
+typedef struct {
+   Addr         start;
+   SizeT        size;
+   const HChar* name;
+} vgb_symbol;
+
 static vgb_symbol symbols[1024];
 static size_t     n_symbols;
 

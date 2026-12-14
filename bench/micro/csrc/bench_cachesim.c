@@ -63,3 +63,20 @@ uint64_t vgb_trace_run(vgb_trace* t)
    }
    return t->cost[CLG_(sets).full->offset[EG_IR]];
 }
+
+void vgb_cache_clear(void) { CLG_(cachesim).clear(); }
+
+vgb_data_misses vgb_trace_data_misses(vgb_trace* t)
+{
+   CLG_(zero_cost)(CLG_(sets).full, t->cost);
+   vgb_trace_run(t);
+
+   /* Each group is (refs, D1 misses, LL misses). */
+   const ULong* r = t->cost + CLG_(sets).full->offset[EG_DR];
+   const ULong* w = t->cost + CLG_(sets).full->offset[EG_DW];
+   return (vgb_data_misses){
+      .accesses = r[0] + w[0],
+      .d1       = r[1] + w[1],
+      .ll       = r[2] + w[2],
+   };
+}
