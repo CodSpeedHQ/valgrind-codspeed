@@ -263,7 +263,7 @@ static void enter_block(const vgb_program* p, const step* s)
 {
    vgb_shim_set_SP(CLG_(current_tid), s->sp);
    CLG_(current_state).jmps_passed = s->passed;
-   CLG_(setup_bbcc)(p->blocks[s->block].bb);
+   CLG_(setup_bbcc)(p->blocks[s->block].bb, s->sp);
 }
 
 vgb_program* vgb_program_new(vgb_shape shape, uint32_t steps)
