@@ -36,6 +36,9 @@
             pkgs.gcc
             pkgs.pkg-config
           ];
+
+          # bindgen, for the bench/micro micro-benchmarks.
+          LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
         };
       }
     );

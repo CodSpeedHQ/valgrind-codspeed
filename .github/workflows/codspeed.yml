@@ -127,3 +127,103 @@ jobs:
         with:
           mode: walltime
           config: bench/codspeed.yml
+
+  # Micro-benchmarks of Valgrind internals (bench/micro): the code under test
+  # is compiled into a host library and benchmarked in CPU simulation, which
+  # is deterministic, so changes far below walltime noise still show up.
+  micro-benchmarks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          submodules: recursive
+
+      # automake/autoconf: build.rs configures the tree. libclang: bindgen.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y automake autoconf libclang-dev
+
+      - uses: moonrepo/setup-rust@v1
+        with:
+          bins: cargo-codspeed
+          cache: false
+
+      # guest_workloads runs the real Valgrind; it is walltime-only.
+      - name: Build the benchmarks
+        working-directory: bench/micro
+        run: >-
+          cargo codspeed build -m simulation
+          --bench block_entry
+          --bench cache_sim
+          --bench cycle_decode
+          --bench debuginfo_image
+          --bench vex_translate
+
+      - name: Run the benchmarks
+        uses: CodSpeedHQ/action@main
+        with:
+          mode: simulation
+          working-directory: bench/micro
+          run: cargo codspeed run
+
+  # The guest programs of bench/micro under this tree's Valgrind, in walltime
+  # on the macro runner: whole runs where one part of Callgrind dominates.
+  guest-workloads:
+    runs-on: codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          submodules: recursive
+      - uses: extractions/setup-just@v3
+
+      # Same cache as the `local` entry of the benchmarks job.
+      - name: Cache Valgrind build
+        uses: actions/cache@v4
+        id: valgrind-cache
+        with:
+          path: |
+            /tmp/valgrind-build
+            .capstone
+          key: valgrind-local-${{ runner.os }}-${{ runner.arch }}-v2-${{ hashFiles('coregrind/**', 'include/**', 'VEX/**', 'cachegrind/**', 'callgrind/**', 'dhat/**', 'drd/**', 'helgrind/**', 'lackey/**', 'massif/**', 'memcheck/**', 'none/**', 'exp-bbv/**', 'auxprogs/**', '*.ac', '*.am', '*.in', 'autogen.sh', 'configure*') }}
+
+      # automake/autoconf: Valgrind and bench/micro's build.rs. libclang: bindgen.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get remove -y valgrind || true
+          sudo apt-get install -y build-essential automake autoconf libclang-dev
+
+      - name: Build Valgrind
+        if: steps.valgrind-cache.outputs.cache-hit != 'true'
+        run: just build local
+
+      - name: Install Valgrind
+        run: just install local
+
+      - uses: moonrepo/setup-rust@v1
+        with:
+          bins: cargo-codspeed
+          cache: false
+
+      - name: Build the benchmarks
+        working-directory: bench/micro
+        run: cargo codspeed build -m walltime --bench guest_workloads
+
+      - name: Run the benchmarks
+        uses: CodSpeedHQ/action@main
+        env:
+          VALGRIND: /usr/local/bin/valgrind
+        with:
+          mode: walltime
+          working-directory: bench/micro
+          run: cargo codspeed run

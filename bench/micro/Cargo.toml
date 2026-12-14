@@ -1,0 +1,47 @@
+[package]
+name = "valgrind-microbench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Micro-benchmarks of Valgrind/Callgrind internals, built as a host library"
+
+# Standalone: not part of any parent workspace.
+[workspace]
+
+[dependencies]
+object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
+
+[dev-dependencies]
+divan = { package = "codspeed-divan-compat", version = "6.1.0" }
+
+[build-dependencies]
+bindgen = "0.73"
+cc = "1"
+
+# Symbols for CodSpeed flame graphs of the C code under test.
+[profile.bench]
+debug = true
+
+[[bench]]
+name = "debuginfo_image"
+harness = false
+
+[[bench]]
+name = "block_entry"
+harness = false
+
+[[bench]]
+name = "cache_sim"
+harness = false
+
+[[bench]]
+name = "cycle_decode"
+harness = false
+
+[[bench]]
+name = "vex_translate"
+harness = false
+
+[[bench]]
+name = "guest_workloads"
+harness = false
