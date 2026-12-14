@@ -1191,14 +1191,30 @@ static void ensure_valid(const DiImage* img, DiOffT offset, SizeT size,
 }
 
 
-void ML_(img_get)(/*OUT*/void* dst,
-                  DiImage* img, DiOffT offset, SizeT size)
+/* The per-byte path of img_get, for a range that is not wholly inside
+   the cache entry at position zero.  Out of line, so that inlining
+   img_get_inl into the fixed-width getters below stays small. */
+__attribute__((noinline))
+static void img_get_bytewise ( /*OUT*/UChar* dst,
+                               DiImage* img, DiOffT offset, SizeT size )
+{
+   SizeT i;
+   for (i = 0; i < size; i++) {
+      dst[i] = get(img, offset + i);
+   }
+}
+
+/* Inlined into ML_(img_get) and into the fixed-width getters, where
+   |size| is a constant: the copy below then compiles to a few moves
+   instead of a loop. */
+static inline __attribute__((always_inline))
+void img_get_inl ( /*OUT*/void* dst,
+                   DiImage* img, DiOffT offset, SizeT size )
 {
    vg_assert(img != NULL);
    vg_assert(size > 0);
    ensure_valid(img, offset, size, "ML_(img_get)");
    UChar* dstU = (UChar*)dst;
-   SizeT i;
    /* Fast path: the whole range lives in the cache entry at position
       zero.  That's the overwhelmingly common case, since readers walk
       sequentially through a section, and it lets us copy the range in
@@ -1209,15 +1225,20 @@ void ML_(img_get)(/*OUT*/void* dst,
       if (size > 8) {
          VG_(memcpy)(dstU, src, size);
       } else {
+         SizeT i;
          for (i = 0; i < size; i++) {
             dstU[i] = src[i];
          }
       }
       return;
    }
-   for (i = 0; i < size; i++) {
-      dstU[i] = get(img, offset + i);
-   }
+   img_get_bytewise(dstU, img, offset, size);
+}
+
+void ML_(img_get)(/*OUT*/void* dst,
+                  DiImage* img, DiOffT offset, SizeT size)
+{
+   img_get_inl(dst, img, offset, size);
 }
 
 SizeT ML_(img_get_some)(/*OUT*/void* dst,
@@ -1332,21 +1353,21 @@ UChar ML_(img_get_UChar)(DiImage* img, DiOffT offset)
 UShort ML_(img_get_UShort)(DiImage* img, DiOffT offset)
 {
    UShort r;
-   ML_(img_get)(&r, img, offset, sizeof(r));
+   img_get_inl(&r, img, offset, sizeof(r));
    return r;
 }
 
 UInt ML_(img_get_UInt)(DiImage* img, DiOffT offset)
 {
    UInt r;
-   ML_(img_get)(&r, img, offset, sizeof(r));
+   img_get_inl(&r, img, offset, sizeof(r));
    return r;
 }
 
 ULong ML_(img_get_ULong)(DiImage* img, DiOffT offset)
 {
    ULong r;
-   ML_(img_get)(&r, img, offset, sizeof(r));
+   img_get_inl(&r, img, offset, sizeof(r));
    return r;
 }
 
