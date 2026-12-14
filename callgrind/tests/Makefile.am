@@ -52,9 +52,12 @@ EXTRA_DIST = \
 	debuginfo_strings.vgtest debuginfo_strings.stderr.exp debuginfo_strings.post.exp \
 	debuginfo_strings_zlib.vgtest debuginfo_strings_zlib.stderr.exp debuginfo_strings_zlib.post.exp \
 	debuginfo_strings_zlib_gnu.vgtest debuginfo_strings_zlib_gnu.stderr.exp debuginfo_strings_zlib_gnu.post.exp \
-	debuginfo_strings_zstd.vgtest debuginfo_strings_zstd.stderr.exp debuginfo_strings_zstd.post.exp
+	debuginfo_strings_zstd.vgtest debuginfo_strings_zstd.stderr.exp debuginfo_strings_zstd.post.exp \
+	cycledecode_cache.vgtest cycledecode_cache.stderr.exp \
+	cycledecode_cache.stdout.exp
 
-check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk debuginfo_strings
+check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk debuginfo_strings \
+	cycledecode_cache
 if HAVE_PR_GET_AUXV
 check_PROGRAMS += prctl_get_auxv
 endif
@@ -71,6 +74,12 @@ inline_crossfile_CFLAGS = $(AM_CFLAGS) -O2 -g
 # Keep the measured part free of avoidable stack traffic: inline asm cases
 # with the pointers already in registers.
 rep_bulk_CFLAGS = $(AM_CFLAGS) -O2
+
+# Unit test of the decode cache: includes ../cycledecode.c and links the same
+# Capstone as the tool, through a libc-backed bridge of its own.
+cycledecode_cache_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/callgrind
+cycledecode_cache_CFLAGS = $(AM_CFLAGS) -O2 @CAPSTONE_CFLAGS@ @CODSPEED_C_STD@
+cycledecode_cache_LDADD = @CAPSTONE_LIBS@
 
 threads_LDADD = -lpthread
 deterministic_rng_LDADD = -lpthread

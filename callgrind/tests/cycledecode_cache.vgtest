@@ -1,0 +1,2 @@
+prog: cycledecode_cache
+vgopts: -q --callgrind-out-file=/dev/null

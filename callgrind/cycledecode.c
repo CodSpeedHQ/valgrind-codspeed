@@ -92,6 +92,12 @@ static inline uint64_t pack_insn_bytes(const unsigned char* bytes, unsigned len)
    return k;
 }
 
+static inline unsigned cache_index(uint64_t key, unsigned len)
+{
+   uint64_t h = (key ^ ((uint64_t)len << 56)) * 0x9E3779B97F4A7C15ULL;
+   return (unsigned)(h >> (64 - CLG_CD_CACHE_BITS)) & CLG_CD_CACHE_MASK;
+}
+
 static inline void count_tier(ClgCdTier tier)
 {
    switch (tier) {
@@ -364,9 +370,8 @@ void clg_cycle_cost(const unsigned char* bytes,
    ClgCdCacheEntry* slot = 0;
    uint64_t         key  = 0;
    if (len >= 1 && len <= 8) {
-      key = pack_insn_bytes(bytes, len);
-      uint64_t h = (key ^ ((uint64_t)len << 56)) * 0x9E3779B97F4A7C15ULL;
-      slot       = &decode_cache[(h >> (64 - CLG_CD_CACHE_BITS)) & CLG_CD_CACHE_MASK];
+      key  = pack_insn_bytes(bytes, len);
+      slot = &decode_cache[cache_index(key, len)];
       if (slot->len == len && slot->key == key) {
          count_tier((ClgCdTier)slot->tier);
          *ct = slot->ct;

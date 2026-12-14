@@ -1,0 +1,6 @@
+repeat: ok
+long instructions bypass the cache: ok
+slot collision: ok
+same bytes, different length: ok
+counters add up: ok
+PASSED
