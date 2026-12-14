@@ -5,7 +5,6 @@
 
 use divan::Bencher;
 use valgrind_microbench::ffi::{self, vgb_access, vgb_access_kind};
-use valgrind_microbench::Rng;
 
 fn main() {
     valgrind_microbench::clg_init();
@@ -92,8 +91,14 @@ fn strided_ll_hits(bencher: Bencher) {
 /// One replay per sample so its untimed cache reset can't be batched.
 #[divan::bench(sample_size = 1)]
 fn random_ll_misses(bencher: Bencher) {
-    let mut rng = Rng::new(0x9e37_79b9_7f4a_7c15);
-    let accesses = trace(|_| (rng.next_u64() % (256 << 20)) & !7);
+    // Deterministic xorshift, so every run measures the same input.
+    let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+    let accesses = trace(|_| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x % (256 << 20)) & !7
+    });
     // Two addresses can land on the same line.
     let t = prepare(&accesses, CacheState::Cold, |m| {
         m.ll * 100 >= m.accesses * 99

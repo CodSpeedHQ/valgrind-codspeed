@@ -95,22 +95,6 @@ impl Drop for Image {
     }
 }
 
-/// Deterministic xorshift generator, so every run measures the same input.
-pub struct Rng(u64);
-
-impl Rng {
-    pub fn new(seed: u64) -> Self {
-        Rng(seed)
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-}
-
 /// Bytes and virtual address of the fixture's `.text` section.
 pub fn text_section(data: &[u8]) -> (&[u8], u64) {
     let elf = ElfFile64::<Endianness>::parse(data).expect("ELF64 fixture");

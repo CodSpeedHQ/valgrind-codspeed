@@ -66,53 +66,25 @@ void VG_(arena_realloc_shrink)(ArenaId aid, void* p, SizeT n) {}
 /* Valgrind callers size their buffers for the output; mirror that. */
 #define VGB_SPRINTF_MAX (1 << 20)
 
-static UInt vprint(const HChar* fmt, va_list ap)
-{
-   host_vprint(fmt, ap);
-   return 0;
-}
-
 UInt VG_(printf)(const HChar* fmt, ...)
 {
    va_list ap;
    va_start(ap, fmt);
-   vprint(fmt, ap);
+   host_vprint(fmt, ap);
    va_end(ap);
    return 0;
 }
 
-UInt VG_(umsg)(const HChar* fmt, ...)
-{
-   va_list ap;
-   va_start(ap, fmt);
-   vprint(fmt, ap);
-   va_end(ap);
-   return 0;
-}
+#define PRINTF_ALIAS __attribute__((alias(VG_STRINGIFY(VG_(printf)))))
+UInt VG_(umsg)(const HChar* fmt, ...) PRINTF_ALIAS;
+UInt VG_(dmsg)(const HChar* fmt, ...) PRINTF_ALIAS;
+UInt VG_(fmsg)(const HChar* fmt, ...) PRINTF_ALIAS;
 
 UInt VG_(message)(VgMsgKind kind, const HChar* fmt, ...)
 {
    va_list ap;
    va_start(ap, fmt);
-   vprint(fmt, ap);
-   va_end(ap);
-   return 0;
-}
-
-UInt VG_(dmsg)(const HChar* fmt, ...)
-{
-   va_list ap;
-   va_start(ap, fmt);
-   vprint(fmt, ap);
-   va_end(ap);
-   return 0;
-}
-
-UInt VG_(fmsg)(const HChar* fmt, ...)
-{
-   va_list ap;
-   va_start(ap, fmt);
-   vprint(fmt, ap);
+   host_vprint(fmt, ap);
    va_end(ap);
    return 0;
 }
@@ -122,7 +94,7 @@ void VG_(fmsg_bad_option)(const HChar* opt, const HChar* fmt, ...)
    VG_(printf)("vgbench: bad option '%s': ", opt);
    va_list ap;
    va_start(ap, fmt);
-   vprint(fmt, ap);
+   host_vprint(fmt, ap);
    va_end(ap);
    host_exit(1);
 }
@@ -131,7 +103,7 @@ UInt VG_(fprintf)(VgFile* fp, const HChar* fmt, ...)
 {
    va_list ap;
    va_start(ap, fmt);
-   vprint(fmt, ap);
+   host_vprint(fmt, ap);
    va_end(ap);
    return 0;
 }

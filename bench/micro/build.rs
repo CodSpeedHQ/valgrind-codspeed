@@ -206,13 +206,10 @@ fn compile_c(manifest: &Path, root: &Path, tree: &Path, arch: &str) {
 
     // libvex and Capstone are built non-PIC by Valgrind's Makefiles.
     cargo!("rustc-link-arg=-no-pie");
-    println!(
-        "cargo:rustc-link-search=native={}",
-        tree.join("VEX").display()
-    );
+    cargo!("rustc-link-search=native={}", tree.join("VEX").display());
     cargo!("rustc-link-lib=static=vex-{arch}-linux");
-    println!(
-        "cargo:rustc-link-search=native={}",
+    cargo!(
+        "rustc-link-search=native={}",
         tree.join("third_party").display()
     );
     cargo!("rustc-link-lib=static=capstone");
