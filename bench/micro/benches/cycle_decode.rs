@@ -3,7 +3,7 @@
 //! its cost up in a table.
 
 use divan::Bencher;
-use valgrind_microbench::{elf, ffi, fixture};
+use valgrind_microbench::{ffi, fixture, text_section};
 
 fn main() {
     assert_eq!(unsafe { ffi::vgb_cycle_init() }, 0);
@@ -23,7 +23,7 @@ impl Corpus {
     /// The first `n` instructions of the fixture's `.text`.
     fn text(n: usize) -> Self {
         let data = std::fs::read(fixture("libcapstone-x86_64.so")).unwrap();
-        let text = elf::text(&data);
+        let (text, _) = text_section(&data);
         let mut lens = vec![0u8; n];
         let got = unsafe { ffi::vgb_cycle_split(text.as_ptr(), text.len(), lens.as_mut_ptr(), n) };
         assert_eq!(got, n, "fixture .text is too short");

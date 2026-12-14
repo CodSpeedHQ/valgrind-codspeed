@@ -8,6 +8,8 @@
 
 #include "global.h"
 
+#include "pub_tool_debuginfo.h"
+
 #include "internal.h"
 #include "vgbench.h"
 
@@ -49,7 +51,8 @@ struct vgb_program {
 /* Creates the block at `addr` and fills it in as CLG_(instrument) does for
  * a block of plain instructions: one Ir event per instruction, plus the
  * cycle estimate with --cycle-estimation=yes. kinds[i] is the jump kind of
- * exit i; the last one is the final exit. */
+ * exit i; the last one is the final exit. The block's function must already
+ * be registered with add_function: get_bb names the block once, on creation. */
 static UInt add_block(vgb_program*      p,
                       Addr              addr,
                       UInt              cjmps,
@@ -61,6 +64,12 @@ static UInt add_block(vgb_program*      p,
    Bool           seen_before;
    BB*            bb = CLG_(get_bb)(addr, (IRSB*)&info, &seen_before);
    tl_assert(!seen_before);
+
+   const HChar* name;
+   tl_assert(VG_(get_fnname)(VG_(current_DiEpoch)(), addr, &name));
+   tl_assert(VG_(strcmp)(bb->fn->name, name) == 0);
+   tl_assert(bb->is_entry ==
+             VG_(get_fnname_if_entry)(VG_(current_DiEpoch)(), addr, &name));
 
    UInt cost_offset = 0, ct = 0, cl = 0;
    for (UInt i = 0; i < INSTRS_PER_BLOCK; i++) {
@@ -150,14 +159,14 @@ static Bool loop_iteration(vgb_program* p, const loop_blocks* b, UInt i)
 
 static void build_loop(vgb_program* p)
 {
-   Addr        base = shape_base(VGB_SHAPE_LOOP);
-   loop_blocks b    = {
+   Addr base = shape_base(VGB_SHAPE_LOOP);
+   add_function(base, 4, "loop");
+   loop_blocks b = {
       add_simple_block(p, base, jk_None),
       add_cond_block(p, base + BLOCK_SIZE, jk_Jump, jk_None),
       add_simple_block(p, base + 2 * BLOCK_SIZE, jk_None),
       add_simple_block(p, base + 3 * BLOCK_SIZE, jk_Jump),
    };
-   add_function(base, 4, "loop");
    for (UInt i = 0; loop_iteration(p, &b, i); i++)
       ;
 }
@@ -168,12 +177,12 @@ static void build_call_ret(vgb_program* p)
 {
    Addr base = shape_base(VGB_SHAPE_CALL_RET);
    Addr leaf = base + 0x1000;
-   UInt m0   = add_simple_block(p, base, jk_Call);
-   UInt m1   = add_simple_block(p, base + BLOCK_SIZE, jk_Jump);
-   UInt l0   = add_simple_block(p, leaf, jk_None);
-   UInt l1   = add_simple_block(p, leaf + BLOCK_SIZE, jk_Return);
    add_function(base, 2, "main");
    add_function(leaf, 2, "leaf");
+   UInt m0 = add_simple_block(p, base, jk_Call);
+   UInt m1 = add_simple_block(p, base + BLOCK_SIZE, jk_Jump);
+   UInt l0 = add_simple_block(p, leaf, jk_None);
+   UInt l1 = add_simple_block(p, leaf + BLOCK_SIZE, jk_Return);
 
    Addr callee_sp = STACK_TOP - sizeof(Addr);
    while (add_step(p, m0, 0, STACK_TOP) && add_step(p, l0, 0, callee_sp) &&
@@ -207,13 +216,13 @@ static void build_recursion(vgb_program* p)
 {
    Addr base = shape_base(VGB_SHAPE_RECURSION);
    Addr rec  = base + 0x1000;
-   UInt m0   = add_simple_block(p, base, jk_Call);
-   UInt m1   = add_simple_block(p, base + BLOCK_SIZE, jk_Jump);
-   UInt r0   = add_cond_block(p, rec, jk_Jump, jk_Call);
-   UInt r1   = add_simple_block(p, rec + BLOCK_SIZE, jk_Return);
-   UInt r2   = add_simple_block(p, rec + 2 * BLOCK_SIZE, jk_Return);
    add_function(base, 2, "main");
    add_function(rec, 3, "rec");
+   UInt m0 = add_simple_block(p, base, jk_Call);
+   UInt m1 = add_simple_block(p, base + BLOCK_SIZE, jk_Jump);
+   UInt r0 = add_cond_block(p, rec, jk_Jump, jk_Call);
+   UInt r1 = add_simple_block(p, rec + BLOCK_SIZE, jk_Return);
+   UInt r2 = add_simple_block(p, rec + 2 * BLOCK_SIZE, jk_Return);
 
    while (recursion_iteration(p, m0, m1, r0, r1, r2))
       ;
@@ -224,17 +233,17 @@ static void build_recursion(vgb_program* p)
 static void build_many_functions(vgb_program* p)
 {
    Addr base = shape_base(VGB_SHAPE_MANY_FUNCTIONS);
-   UInt m0   = add_simple_block(p, base, jk_Call);
-   UInt m1   = add_simple_block(p, base + BLOCK_SIZE, jk_Jump);
    add_function(base, 2, "main");
+   UInt m0 = add_simple_block(p, base, jk_Call);
+   UInt m1 = add_simple_block(p, base + BLOCK_SIZE, jk_Jump);
 
    UInt leaves[N_LEAVES];
    for (UInt k = 0; k < N_LEAVES; k++) {
       Addr   leaf = base + 0x10000 + k * 0x100;
       HChar* name = VG_(malloc)("vgb.blocks.leaf", 16);
       VG_(sprintf)(name, "leaf_%u", k);
-      leaves[k] = add_simple_block(p, leaf, jk_Return);
       add_function(leaf, 1, name);
+      leaves[k] = add_simple_block(p, leaf, jk_Return);
    }
 
    Addr callee_sp = STACK_TOP - sizeof(Addr);

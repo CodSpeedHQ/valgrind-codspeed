@@ -10,9 +10,17 @@
 
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// Writes a `cargo:` directive to stdout, where Cargo reads them.
+macro_rules! cargo {
+    ($($arg:tt)*) => {
+        writeln!(std::io::stdout().lock(), "cargo:{}", format_args!($($arg)*)).unwrap()
+    };
+}
 
 fn main() {
     let manifest = PathBuf::from(env("CARGO_MANIFEST_DIR"));
@@ -43,13 +51,14 @@ fn main() {
         "cachegrind",
         "VEX",
         "include",
+        "third_party",
         "configure.ac",
         "Makefile.all.am",
     ] {
-        println!("cargo:rerun-if-changed={}", root.join(path).display());
+        cargo!("rerun-if-changed={}", root.join(path).display());
     }
     for path in ["csrc", "guests"] {
-        println!("cargo:rerun-if-changed={}", manifest.join(path).display());
+        cargo!("rerun-if-changed={}", manifest.join(path).display());
     }
 }
 
@@ -196,17 +205,17 @@ fn compile_c(manifest: &Path, root: &Path, tree: &Path, arch: &str) {
         .compile("valgrind_under_test");
 
     // libvex and Capstone are built non-PIC by Valgrind's Makefiles.
-    println!("cargo:rustc-link-arg=-no-pie");
+    cargo!("rustc-link-arg=-no-pie");
     println!(
         "cargo:rustc-link-search=native={}",
         tree.join("VEX").display()
     );
-    println!("cargo:rustc-link-lib=static=vex-{arch}-linux");
+    cargo!("rustc-link-lib=static=vex-{arch}-linux");
     println!(
         "cargo:rustc-link-search=native={}",
         tree.join("third_party").display()
     );
-    println!("cargo:rustc-link-lib=static=capstone");
+    cargo!("rustc-link-lib=static=capstone");
 }
 
 fn generate_bindings(manifest: &Path, out: &Path) {
@@ -240,5 +249,5 @@ fn compile_guests(manifest: &Path, out: &Path) {
             .arg(&exe)
             .arg(&src));
     }
-    println!("cargo:rustc-env=VGB_GUEST_DIR={}", dir.display());
+    cargo!("rustc-env=VGB_GUEST_DIR={}", dir.display());
 }

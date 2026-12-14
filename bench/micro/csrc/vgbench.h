@@ -122,6 +122,18 @@ vgb_trace* vgb_trace_new(const vgb_access* accesses, size_t n);
  * cost. */
 uint64_t vgb_trace_run(vgb_trace* trace);
 
+/* Empties I1, D1 and LL. */
+void vgb_cache_clear(void);
+
+typedef struct {
+   uint64_t accesses;
+   uint64_t d1;
+   uint64_t ll;
+} vgb_data_misses;
+
+/* Replays the trace once and returns its data references and misses. */
+vgb_data_misses vgb_trace_data_misses(vgb_trace* trace);
+
 /*------------------------------------------------------------*/
 /*--- Cycle estimation (callgrind/cycledecode.c)              */
 /*------------------------------------------------------------*/

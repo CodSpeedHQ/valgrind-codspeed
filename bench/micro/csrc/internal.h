@@ -10,15 +10,8 @@ void vgb_shim_init_threads(void);
 /* shim.c: writes the guest stack pointer of thread `tid`. */
 void vgb_shim_set_SP(unsigned int tid, unsigned long sp);
 
-/* A function of the synthetic guest program, for the debuginfo queries
- * Callgrind makes (VG_(get_fnname) and friends in clg_glue.c). */
-typedef struct {
-   unsigned long start;
-   unsigned long size;
-   const char*   name;
-} vgb_symbol;
-
-/* clg_glue.c: adds a function to the symbol table. `name` must stay alive. */
+/* clg_glue.c: adds a function of the synthetic guest program to the symbol
+ * table the debuginfo queries read. `name` must stay alive. */
 void vgb_glue_add_symbol(unsigned long start,
                          unsigned long size,
                          const char*   name);

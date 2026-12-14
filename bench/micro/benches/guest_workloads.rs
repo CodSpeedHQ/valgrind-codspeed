@@ -1,19 +1,6 @@
-//! Targeted guest programs (`guests/`) run under the real Valgrind, with the
-//! options of the CodSpeed `full-with-inline-with-cycle-estimation` config.
-//! Each benchmark spawns one Callgrind process and waits for it, so it
-//! measures a whole run end to end; the guest decides which part of Callgrind
-//! dominates the run.
-//!
-//! The Valgrind binary is `$VALGRIND`, or `valgrind` on `PATH`.
-//!
-//! Gating: these benchmarks only make sense in CodSpeed walltime mode. Under
-//! Simulation the benchmark process already runs under Valgrind, so measuring
-//! a child Valgrind would be both meaningless and extremely slow. Each
-//! benchmark is therefore marked `ignore` (reported as skipped, never run, no
-//! result) unless:
-//! - `CODSPEED_RUNNER_MODE` is `walltime`, or
-//! - `CODSPEED_RUNNER_MODE` is unset (not under CodSpeed) and
-//!   `VGB_GUEST_BENCHES` is set, to run them locally.
+//! Each sample runs one guest under `$VALGRIND` (default: `valgrind` on PATH).
+//! Run in walltime mode, or set `VGB_GUEST_BENCHES=1` for a native local run.
+//! Simulation already runs under Valgrind and cannot measure the child this way.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

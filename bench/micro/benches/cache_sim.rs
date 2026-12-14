@@ -47,26 +47,58 @@ fn trace(mut data: impl FnMut(u64) -> u64) -> Vec<vgb_access> {
         .collect()
 }
 
-fn replay(bencher: Bencher, accesses: Vec<vgb_access>) {
-    let t = unsafe { ffi::vgb_trace_new(accesses.as_ptr(), accesses.len()) };
-    bencher.bench_local(|| unsafe { ffi::vgb_trace_run(t) });
+fn prepare(
+    accesses: &[vgb_access],
+    start: CacheState,
+    check: impl Fn(ffi::vgb_data_misses) -> bool,
+) -> *mut ffi::vgb_trace {
+    unsafe {
+        let t = ffi::vgb_trace_new(accesses.as_ptr(), accesses.len());
+        ffi::vgb_cache_clear();
+        if start == CacheState::Warm {
+            ffi::vgb_trace_run(t);
+        }
+        let m = ffi::vgb_trace_data_misses(t);
+        assert!(m.accesses > 0 && check(m), "unexpected data misses: {m:?}");
+        t
+    }
+}
+
+#[derive(PartialEq)]
+enum CacheState {
+    Warm,
+    Cold,
 }
 
 /// 8-byte steps through a 16 KiB buffer: data hits D1.
 #[divan::bench]
 fn sequential_l1_hits(bencher: Bencher) {
-    replay(bencher, trace(|n| (n * 8) % (16 << 10)));
+    let accesses = trace(|n| (n * 8) % (16 << 10));
+    let t = prepare(&accesses, CacheState::Warm, |m| m.d1 == 0);
+    bencher.bench_local(|| unsafe { ffi::vgb_trace_run(t) });
 }
 
-/// One access per cache line through 1 MiB: D1 misses, LL hits.
+/// One access per cache line through ~100 KiB, more than D1 holds: data
+/// misses D1 and hits LL.
 #[divan::bench]
 fn strided_ll_hits(bencher: Bencher) {
-    replay(bencher, trace(|n| (n * 64) % (1 << 20)));
+    let accesses = trace(|n| n * 64);
+    let t = prepare(&accesses, CacheState::Warm, |m| {
+        m.d1 == m.accesses && m.ll == 0
+    });
+    bencher.bench_local(|| unsafe { ffi::vgb_trace_run(t) });
 }
 
-/// Random lines in 256 MiB: LL misses.
-#[divan::bench]
+/// One replay per sample so its untimed cache reset can't be batched.
+#[divan::bench(sample_size = 1)]
 fn random_ll_misses(bencher: Bencher) {
     let mut rng = Rng::new(0x9e37_79b9_7f4a_7c15);
-    replay(bencher, trace(move |_| (rng.next_u64() % (256 << 20)) & !7));
+    let accesses = trace(|_| (rng.next_u64() % (256 << 20)) & !7);
+    // Two addresses can land on the same line.
+    let t = prepare(&accesses, CacheState::Cold, |m| {
+        m.ll * 100 >= m.accesses * 99
+    });
+    bencher
+        .with_inputs(|| unsafe { ffi::vgb_cache_clear() })
+        .bench_local_values(|()| unsafe { ffi::vgb_trace_run(t) });
 }

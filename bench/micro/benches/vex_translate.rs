@@ -3,8 +3,7 @@
 //! selects host instructions, allocates registers and assembles them.
 
 use divan::Bencher;
-use object::{Object, ObjectSection};
-use valgrind_microbench::{elf, ffi, fixture};
+use valgrind_microbench::{ffi, fixture, text_section};
 
 fn main() {
     assert_eq!(unsafe { ffi::vgb_vex_init() }, 0);
@@ -13,23 +12,18 @@ fn main() {
 
 /// Superblocks of real compiled code, at the guest address Valgrind would map
 /// them.
-struct Corpus {
-    text: Vec<u8>,
+struct Corpus<'a> {
+    text: &'a [u8],
     guest_addr: u64,
     starts: Vec<u64>,
 }
 
-impl Corpus {
-    /// The first `n` superblocks of the fixture's `.text`.
-    fn text(n: usize) -> Self {
-        // A typical load address of the first shared library under Valgrind;
-        // fixed so constants in the generated code are the same every run.
-        let load_base: u64 = 0x485_0000;
-
-        let data = std::fs::read(fixture("libcapstone-x86_64.so")).unwrap();
-        let text = elf::text(&data).to_vec();
-        let file = object::File::parse(&*data).unwrap();
-        let guest_addr = load_base + file.section_by_name(".text").unwrap().address();
+impl<'a> Corpus<'a> {
+    fn new(data: &'a [u8], n: usize) -> Self {
+        // Keep guest addresses stable so VEX emits the same constants each run.
+        const LOAD_BASE: u64 = 0x485_0000;
+        let (text, addr) = text_section(data);
+        let guest_addr = LOAD_BASE + addr;
 
         let mut starts = vec![0u64; n];
         let got = unsafe {
@@ -67,7 +61,8 @@ impl Corpus {
 /// with Callgrind's VEX settings.
 #[divan::bench]
 fn translate_text_blocks(bencher: Bencher) {
-    let corpus = Corpus::text(1024);
+    let data = std::fs::read(fixture("libcapstone-x86_64.so")).unwrap();
+    let corpus = Corpus::new(&data, 1024);
     let host_bytes = corpus.translate();
     assert!(host_bytes > 0);
     assert_eq!(
