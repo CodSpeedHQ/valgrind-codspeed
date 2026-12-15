@@ -6113,8 +6113,66 @@ void new_dwarf3_reader_wrk (
    }
 }
 
-static Word search_one_subtab ( DebugInfo* di, UWord index )
+typedef struct {
+   UInt* slots;  /* subtab index + 1; zero marks an empty slot */
+   UWord mask;
+   UInt shift;
+} SubtabIndex;
+
+static inline UWord subtab_slot ( const SubtabIndex* ht, UWord key )
 {
+   return ((ULong)key * 11400714819323198485ULL) >> ht->shift;
+}
+
+static void build_subtab_index ( SubtabIndex* ht, const DebugInfo* di )
+{
+   UWord n = di->subtab_used;
+   /* Keep binary search when only a small fraction of subprograms can be
+      referenced. Building and clearing an index costs O(n) regardless.
+      Round 2*n up to a power of two without overflowing the byte count. */
+   if (di->inltab_used <= 16 || di->inltab_used < n / 4
+       || n <= 16 || n > (~(UInt)0) / 2
+       || n > (~(SizeT)0) / (4 * sizeof(UInt)))
+      return;
+
+   UWord size = 64;
+   ht->shift = 64 - 6;
+   while (size < 2 * n) {
+      size *= 2;
+      ht->shift--;
+   }
+   ht->mask = size - 1;
+   ht->slots = ML_(dinfo_zalloc)("di.readdwarf3.subtab_index",
+                                 size * sizeof(*ht->slots));
+   for (UWord i = 0; i < n; i++) {
+      UWord key = di->subtab[i].index;
+      if (i != 0 && di->subtab[i-1].index >= key) {
+         /* On unexpected input, retain the binary search's choice. */
+         ML_(dinfo_free)(ht->slots);
+         ht->slots = NULL;
+         return;
+      }
+      UWord slot = subtab_slot(ht, key);
+      while (ht->slots[slot] != 0)
+         slot = (slot + 1) & ht->mask;
+      ht->slots[slot] = (UInt)(i + 1);
+   }
+}
+
+static Word search_one_subtab ( const DebugInfo* di, UWord index,
+                                const SubtabIndex* ht )
+{
+   if (ht->slots != NULL) {
+      UWord slot = subtab_slot(ht, index);
+      while (ht->slots[slot] != 0) {
+         UInt i = ht->slots[slot] - 1;
+         if (di->subtab[i].index == index)
+            return (Word)i;
+         slot = (slot + 1) & ht->mask;
+      }
+      return -1;
+   }
+
    Word mid,
         lo = 0,
         hi = di->subtab_used-1;
@@ -6148,6 +6206,8 @@ static void report_resolve_subprogram_issue (DebugInfo *di, const HChar *msg)
 
 static void resolve_subprograms ( DebugInfo* di )
 {
+   SubtabIndex ht = { 0 };
+   build_subtab_index(&ht, di);
    for (UWord i = 0; i < di->inltab_used; i++) {
       Word s = di->inltab[i].inlined.subprog;
       if (s == 0) {
@@ -6157,7 +6217,7 @@ static void resolve_subprograms ( DebugInfo* di )
          di->inltab[i].inlined.fn = ML_(addStr)(di, "UnknownInlinedFun", -1);
          continue;
       }
-      s = search_one_subtab (di, di->inltab[i].inlined.subprog);
+      s = search_one_subtab (di, di->inltab[i].inlined.subprog, &ht);
       if (s == -1) {
          report_resolve_subprogram_issue
             (di, "subprog not found, DW_TAG_inlined_subroutine points to"
@@ -6167,7 +6227,7 @@ static void resolve_subprograms ( DebugInfo* di )
       }
       /* We allow two indirections, subprograms with abstract origins.  */
       if (di->subtab[s].isSubprogRef) {
-         s = search_one_subtab (di, di->subtab[s].ref.subprog);
+         s = search_one_subtab (di, di->subtab[s].ref.subprog, &ht);
          if (s == -1) {
 	    report_resolve_subprogram_issue
                (di, "subprog ref not found, DW_TAG_subprogram has an"
@@ -6178,7 +6238,7 @@ static void resolve_subprograms ( DebugInfo* di )
          }
       }
       if (di->subtab[s].isSubprogRef) {
-         s = search_one_subtab (di, di->subtab[s].ref.subprog);
+         s = search_one_subtab (di, di->subtab[s].ref.subprog, &ht);
          if (s == -1) {
 	    report_resolve_subprogram_issue
                (di, "subprog ref to ref not found, DW_TAG_subprogram has an"
@@ -6199,6 +6259,9 @@ static void resolve_subprograms ( DebugInfo* di )
       }
       di->inltab[i].inlined.fn = di->subtab[s].ref.fn;
    }
+
+   if (ht.slots != NULL)
+      ML_(dinfo_free)(ht.slots);
 
    /* We don't need the SubPrograms anymore.  */
    ML_(dinfo_free)(di->subtab);
