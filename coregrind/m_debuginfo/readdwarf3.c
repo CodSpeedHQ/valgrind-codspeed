@@ -3455,10 +3455,7 @@ static Bool parse_inl_DIE (
          if (attr == DW_AT_comp_dir) {
             if (cts.szB >= 0)
                cc->barf("parse_inl_DIE compdir: expecting indirect string");
-            HChar *str = ML_(cur_read_strdup)( cts.u.cur,
-                                               "parse_inl_DIE.compdir" );
-            compdir = ML_(addStr)(cc->di, str, -1);
-            ML_(dinfo_free) (str);
+            compdir = ML_(addStrFromCursor)( cc->di, cts.u.cur );
          }
          if (attr == DW_AT_stmt_list && cts.szB > 0) {
 	    has_stmt_list = True;
@@ -3617,12 +3614,8 @@ static Bool parse_inl_DIE (
             sub.isSubprogRef = True;
          }
          if (attr == DW_AT_name && cts.szB < 0) {
-            HChar *fnname;
             name_or_spec = True;
-            fnname = ML_(cur_read_strdup)( cts.u.cur,
-                                           ".1" );
-            fn = ML_(addStr)(cc->di, fnname, -1);
-            ML_(dinfo_free) (fnname);
+            fn = ML_(addStrFromCursor)( cc->di, cts.u.cur );
             sub.ref.fn = fn;
             sub.isSubprogRef = False;
          }

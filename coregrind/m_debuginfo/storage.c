@@ -344,9 +344,11 @@ const HChar* ML_(fndn_ix2dirname) (const DebugInfo* di,
    itself. */
 const HChar* ML_(addStrFromCursor)( DebugInfo* di, DiCursor c )
 {
-   /* This is a less-than-stellar implementation, but it should
-      work. */
    vg_assert(ML_(cur_is_valid)(c));
+   SizeT len;
+   const HChar* direct = ML_(img_peek_cstr)(c.img, c.ioff, &len);
+   if (LIKELY(direct != NULL))
+      return ML_(addStr)(di, direct, len);
    HChar* str = ML_(cur_read_strdup)(c, "di.addStrFromCursor.1");
    const HChar* res = ML_(addStr)(di, str, -1);
    ML_(dinfo_free)(str);

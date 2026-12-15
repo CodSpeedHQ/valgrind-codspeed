@@ -1379,6 +1379,18 @@ SizeT ML_(img_strlen)(DiImage* img, DiOffT off)
    }
 }
 
+const HChar* ML_(img_peek_cstr)(DiImage* img, DiOffT off, /*OUT*/SizeT* len)
+{
+   SizeT n = ML_(img_strlen)(img, off);
+   /* ML_(img_strlen) leaves the entry holding the terminator in
+      img->mru. */
+   const CEnt* ce = img->mru;
+   if (!is_range_in_CEnt(ce, off, n + 1))
+      return NULL;
+   *len = n;
+   return (const HChar*)&ce->data[off - ce->off];
+}
+
 HChar* ML_(img_strdup)(DiImage* img, const HChar* cc, DiOffT offset)
 {
    ensure_valid(img, offset, 1, "ML_(img_strdup)");

@@ -107,6 +107,11 @@ SizeT ML_(img_get_some)(/*OUT*/void* dst,
    |offset| may be DiOffT_INVALID, in which case this returns NULL. */
 HChar* ML_(img_strdup)(DiImage* img, const HChar* cc, DiOffT offset);
 
+/* If the C string at |off| lies within one cache entry, return a pointer
+   to it there and set |*len| to its length.  The pointer is valid until
+   the next access to |img|.  Otherwise return NULL. */
+const HChar* ML_(img_peek_cstr)(DiImage* img, DiOffT off, /*OUT*/SizeT* len);
+
 /* Do strcmp on two C strings in the image.  Chars are cast to HChar
    before comparison. */
 Int ML_(img_strcmp)(DiImage* img, DiOffT off1, DiOffT off2);
