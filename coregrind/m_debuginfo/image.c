@@ -53,6 +53,9 @@
 #define CACHE_N_ENTRIES       1024
 
 #define CACHE_ENTRY_SIZE      (1 << CACHE_ENTRY_SIZE_BITS)
+#define CACHE_HT_SIZE         2048
+#define CACHE_HT_MASK         (CACHE_HT_SIZE - 1)
+#define CENT_NONE             ((UShort)0xFFFF)
 
 #define COMPRESSED_SLICE_ARRAY_GROW_SIZE 64
 
@@ -63,6 +66,9 @@
 typedef
    struct {
       Bool   fromC;  // True === contains decompressed data
+      UShort lru_prev;
+      UShort lru_next;
+      UShort hash_next; // next slot in ht_head bucket (or fromC_head if fromC)
       DiOffT off;    // file offset for data[0]
       SizeT  size;   // sizeof(data)
       SizeT  used;   // 1 .. sizeof(data), or 0 to denote not-in-use
@@ -105,13 +111,22 @@ struct _DiImage {
    SizeT size;
    // Real size of image
    SizeT real_size;
+   // Points at ces[lru_head] whenever the cache can be read.
+   CEnt* mru;
    // The number of entries used.  0 .. CACHE_N_ENTRIES
    UInt  ces_used;
+   // Intrusive doubly-linked LRU list heads (slot indices, or CENT_NONE).
+   UShort lru_head;
+   UShort lru_tail;
+   // Intrusive singly-linked list of decompressed (fromC) CEnt slots.
+   UShort fromC_head;
    // Pointers to the entries.  ces[0 .. ces_used-1] are non-NULL.
    // ces[ces_used .. CACHE_N_ENTRIES-1] are NULL.
    // The non-NULL entries may be arranged arbitrarily.  We expect to use
    // a pseudo-LRU scheme though.
    CEnt* ces[CACHE_N_ENTRIES];
+   // Open-chaining hash table mapping (off >> CACHE_ENTRY_SIZE_BITS) -> slot.
+   UShort ht_head[CACHE_HT_SIZE];
 
    // Array of compressed slices
    CSlc* cslc;
@@ -503,6 +518,80 @@ static inline CSlc* find_cslc ( DiImage* img, DiOffT off )
    return NULL;
 }
 
+static inline UInt cent_hash_bucket ( DiOffT off )
+{
+   return (off >> CACHE_ENTRY_SIZE_BITS) & CACHE_HT_MASK;
+}
+
+static void init_cache_meta ( DiImage* img )
+{
+   img->mru        = NULL;
+   img->lru_head   = CENT_NONE;
+   img->lru_tail   = CENT_NONE;
+   img->fromC_head = CENT_NONE;
+   VG_(memset)(img->ht_head, 0xFF, sizeof(img->ht_head));
+}
+
+static inline void cent_hash_insert ( DiImage* img, UInt slot )
+{
+   CEnt* ce = img->ces[slot];
+   if (ce->fromC) {
+      ce->hash_next = img->fromC_head;
+      img->fromC_head = (UShort)slot;
+   } else {
+      UInt b = cent_hash_bucket(ce->off);
+      ce->hash_next = img->ht_head[b];
+      img->ht_head[b] = (UShort)slot;
+   }
+}
+
+static void cent_hash_remove ( DiImage* img, UInt slot )
+{
+   CEnt* ce = img->ces[slot];
+   UShort* pp = ce->fromC ? &img->fromC_head
+                          : &img->ht_head[cent_hash_bucket(ce->off)];
+   while (*pp != CENT_NONE) {
+      if (*pp == (UShort)slot) {
+         *pp = ce->hash_next;
+         ce->hash_next = CENT_NONE;
+         return;
+      }
+      pp = &img->ces[*pp]->hash_next;
+   }
+   vg_assert(0);
+}
+
+static inline void cent_lru_unlink ( DiImage* img, UInt slot )
+{
+   CEnt* ce = img->ces[slot];
+   UShort prev = ce->lru_prev;
+   UShort next = ce->lru_next;
+   if (prev != CENT_NONE)
+      img->ces[prev]->lru_next = next;
+   else
+      img->lru_head = next;
+   if (next != CENT_NONE)
+      img->ces[next]->lru_prev = prev;
+   else
+      img->lru_tail = prev;
+   ce->lru_prev = CENT_NONE;
+   ce->lru_next = CENT_NONE;
+}
+
+static inline void cent_lru_push_front ( DiImage* img, UInt slot )
+{
+   CEnt* ce = img->ces[slot];
+   UShort old_head = img->lru_head;
+   ce->lru_prev = CENT_NONE;
+   ce->lru_next = old_head;
+   if (old_head != CENT_NONE)
+      img->ces[old_head]->lru_prev = (UShort)slot;
+   else
+      img->lru_tail = (UShort)slot;
+   img->lru_head = (UShort)slot;
+   img->mru = ce;
+}
+
 /* Allocate a new CEnt, connect it to |img|, and return its index. */
 static UInt alloc_CEnt ( DiImage* img, SizeT szB, Bool fromC )
 {
@@ -520,6 +609,9 @@ static UInt alloc_CEnt ( DiImage* img, SizeT szB, Bool fromC )
                                        offsetof(CEnt, data) + szB);
    img->ces[entNo]->size = szB;
    img->ces[entNo]->fromC = fromC;
+   img->ces[entNo]->lru_prev = CENT_NONE;
+   img->ces[entNo]->lru_next = CENT_NONE;
+   img->ces[entNo]->hash_next = CENT_NONE;
    vg_assert(is_sane_CEnt("alloc_CEnt", img, entNo));
    return entNo;
 }
@@ -534,28 +626,17 @@ static void realloc_CEnt ( DiImage* img, UInt entNo, SizeT szB, Bool fromC )
                                         offsetof(CEnt, data) + szB);
 }
 
-/* Move the given entry to the top and slide those above it down by 1,
-   to make space. */
+/* Move the given entry to the top of the LRU list. */
 static void move_CEnt_to_top ( DiImage* img, UInt entNo )
 {
-   vg_assert(entNo < img->ces_used);
-   if (LIKELY(entNo == 1)) {
-      CEnt* tmp = img->ces[1];
-      img->ces[entNo] = img->ces[0];
-      img->ces[0] = tmp;
-   } else {
-      vg_assert(entNo > 1); // a.k.a. >= 2
-      CEnt* tmp = img->ces[entNo];
-      img->ces[entNo] = img->ces[entNo-1];
-      entNo--;
-      img->ces[entNo] = img->ces[entNo-1];
-      entNo--;
-      while (entNo > 0) {
-         img->ces[entNo] = img->ces[entNo-1];
-         entNo--;
-      }
-      img->ces[0] = tmp;
-   }
+   cent_lru_unlink(img, entNo);
+   cent_lru_push_front(img, entNo);
+}
+
+static inline void publish_CEnt ( DiImage* img, UInt slot )
+{
+   cent_hash_insert(img, slot);
+   cent_lru_push_front(img, slot);
 }
 
 /* Set the given entry so that it has a chunk of the file containing
@@ -697,23 +778,19 @@ static UChar get_slowcase ( DiImage* img, DiOffT off )
    vg_assert(off < img->size);
    vg_assert(img->ces_used <= CACHE_N_ENTRIES);
    UInt i;
-   /* Start the search at entry 1, since the fast-case function
-      checked slot zero already. */
-   for (i = 1; i < img->ces_used; i++) {
-      vg_assert(img->ces[i]);
-      if (is_in_CEnt(img->ces[i], off))
-         break;
-   }
-   vg_assert(i >= 1);
 
-   if (LIKELY(i < img->ces_used)) {
-      // Found it.  Move to the top and stop.
-      move_CEnt_to_top(img, i);
-      vg_assert(is_in_CEnt(img->ces[0], off));
-      return img->ces[0]->data[ off - img->ces[0]->off ];
+   /* Normal entries cover aligned file blocks. A decompressed slice has
+      variable size and lives beyond the physical end of the file. */
+   UShort slot = off < img->real_size ? img->ht_head[cent_hash_bucket(off)]
+                                      : img->fromC_head;
+   while (slot != CENT_NONE) {
+      CEnt* ce = img->ces[slot];
+      if (is_in_CEnt(ce, off)) {
+         move_CEnt_to_top(img, slot);
+         return ce->data[off - ce->off];
+      }
+      slot = ce->hash_next;
    }
-
-   vg_assert(i <= img->ces_used);
 
    // It's not in any entry.  Either allocate a new one or recycle the LRU
    // one.  This is where the presence of compressed sections makes things
@@ -740,7 +817,7 @@ static UChar get_slowcase ( DiImage* img, DiOffT off )
    // cache state here apart from the knowledge that the requested offset is
    // not in the cache at all, and the recursive call won't change that fact.
 
-   CSlc* cslc = find_cslc(img, off);
+   CSlc* cslc = (off >= img->real_size) ? find_cslc(img, off) : NULL;
    UChar* cbuf = NULL;
    if (cslc != NULL) {
       SizeT len = 0;
@@ -795,10 +872,7 @@ static UChar get_slowcase ( DiImage* img, DiOffT off )
          vg_assert(img->ces_used == ces_used_at_entry + 1);
       }
       vg_assert(img->ces_used == ces_used_at_entry + 1);
-      if (i > 0) {
-         move_CEnt_to_top(img, i);
-         i = 0;
-      }
+      publish_CEnt(img, i);
       vg_assert(is_in_CEnt(img->ces[i], off));
       if (cbuf != NULL) {
          ML_(dinfo_free)(cbuf);
@@ -816,12 +890,16 @@ static UChar get_slowcase ( DiImage* img, DiOffT off )
       but it would make the cache management even more complex. */
    vg_assert(img->ces_used == CACHE_N_ENTRIES);
 
-   // Select entry to recycle.
-   for (i = CACHE_N_ENTRIES-1; i > 0; i--) {
-      if (!img->ces[i]->fromC)
-         break;
-   }
+   // Preserve the array cache's choice: oldest file block if there is
+   // one, otherwise the head when all entries are decompressed slices.
+   UShort victim = img->lru_tail;
+   while (victim != CENT_NONE && img->ces[victim]->fromC)
+      victim = img->ces[victim]->lru_prev;
+   i = (victim != CENT_NONE) ? (UInt)victim : (UInt)img->lru_head;
    vg_assert(i < CACHE_N_ENTRIES);
+
+   cent_hash_remove(img, i);
+   cent_lru_unlink(img, i);
 
    realloc_CEnt(img, i, size, /*fromC?*/cslc != NULL);
    img->ces[i]->size = size;
@@ -851,10 +929,7 @@ static UChar get_slowcase ( DiImage* img, DiOffT off )
       vg_assert(is_sane_CEnt("get_slowcase-case-4", img, i));
    }
    vg_assert(img->ces_used == ces_used_at_entry);
-   if (i > 0) {
-      move_CEnt_to_top(img, i);
-      i = 0;
-   }
+   publish_CEnt(img, i);
    vg_assert(is_in_CEnt(img->ces[i], off));
    if (cbuf != NULL) {
       ML_(dinfo_free)(cbuf);
@@ -865,15 +940,22 @@ static UChar get_slowcase ( DiImage* img, DiOffT off )
 // This is called a lot, so do the usual fast/slow split stuff on it. */
 static inline UChar get ( DiImage* img, DiOffT off )
 {
-   /* Most likely case is, it's in the ces[0] position. */
-   /* ML_(img_from_local_file) requests a read for ces[0] when
-      creating the image.  Hence slot zero is always non-NULL, so we
-      can skip this test. */
-   if (LIKELY(/* img->ces[0] != NULL && */
-              is_in_CEnt(img->ces[0], off))) {
-      return img->ces[0]->data[ off - img->ces[0]->off ];
+   /* Most likely case is, it's in the mru position. */
+   CEnt* ce = img->mru;
+   if (LIKELY(is_in_CEnt(ce, off))) {
+      return ce->data[ off - ce->off ];
    }
-   /* Else we'll have to fish around for it. */
+   /* Second most likely: ping-ponging between two sections (e.g.
+      .debug_info and .debug_str). */
+   UShort second = ce->lru_next;
+   if (second != CENT_NONE) {
+      CEnt* ce2 = img->ces[second];
+      if (is_in_CEnt(ce2, off)) {
+         move_CEnt_to_top(img, second);
+         return ce2->data[off - ce2->off];
+      }
+   }
+   /* Else we'll have to look it up in the cache hash table. */
    return get_slowcase(img, off);
 }
 
@@ -914,6 +996,7 @@ DiImage* ML_(img_from_local_file)(const HChar* fullpath)
    img->cslc_used       = 0;
    /* img->ces is already zeroed out */
    vg_assert(img->source.fd >= 0);
+   init_cache_meta(img);
 
    /* Force the zeroth entry to be the first chunk of the file.
       That's likely to be the first part that's requested anyway, and
@@ -923,6 +1006,7 @@ DiImage* ML_(img_from_local_file)(const HChar* fullpath)
    UInt entNo = alloc_CEnt(img, CACHE_ENTRY_SIZE, False/*!fromC*/);
    vg_assert(entNo == 0);
    set_CEnt(img, 0, 0);
+   publish_CEnt(img, 0);
 
    return img;
 }
@@ -956,6 +1040,7 @@ DiImage* ML_(img_from_fd)(Int fd, const HChar* fullpath)
    img->cslc_used       = 0;
    /* img->ces is already zeroed out */
    vg_assert(img->source.fd >= 0);
+   init_cache_meta(img);
 
    /* Force the zeroth entry to be the first chunk of the file.
       That's likely to be the first part that's requested anyway, and
@@ -965,6 +1050,7 @@ DiImage* ML_(img_from_fd)(Int fd, const HChar* fullpath)
    UInt entNo = alloc_CEnt(img, CACHE_ENTRY_SIZE, False/*!fromC*/);
    vg_assert(entNo == 0);
    set_CEnt(img, 0, 0);
+   publish_CEnt(img, 0);
 
    return img;
 }
@@ -1051,12 +1137,14 @@ DiImage* ML_(img_from_di_server)(const HChar* filename,
 
    /* img->ces is already zeroed out */
    vg_assert(img->source.fd >= 0);
+   init_cache_meta(img);
 
    /* See comment on equivalent bit in ML_(img_from_local_file) for
       rationale. */
    UInt entNo = alloc_CEnt(img, CACHE_ENTRY_SIZE, False/*!fromC*/);
    vg_assert(entNo == 0);
    set_CEnt(img, 0, 0);
+   publish_CEnt(img, 0);
 
    return img;
 
@@ -1192,7 +1280,7 @@ static void ensure_valid(const DiImage* img, DiOffT offset, SizeT size,
 
 
 /* The per-byte path of img_get, for a range that is not wholly inside
-   the cache entry at position zero.  Out of line, so that inlining
+   the cache entry at img->mru.  Out of line, so that inlining
    img_get_inl into the fixed-width getters below stays small. */
 __attribute__((noinline))
 static void img_get_bytewise ( /*OUT*/UChar* dst,
@@ -1215,11 +1303,11 @@ void img_get_inl ( /*OUT*/void* dst,
    vg_assert(size > 0);
    ensure_valid(img, offset, size, "ML_(img_get)");
    UChar* dstU = (UChar*)dst;
-   /* Fast path: the whole range lives in the cache entry at position
-      zero.  That's the overwhelmingly common case, since readers walk
+   /* Fast path: the whole range lives in the cache entry at
+      img->mru.  That's the overwhelmingly common case, since readers walk
       sequentially through a section, and it lets us copy the range in
       one go instead of doing a cache lookup for every single byte. */
-   const CEnt* ce = img->ces[0];
+   const CEnt* ce = img->mru;
    if (LIKELY(is_range_in_CEnt(ce, offset, size))) {
       const UChar* src = &ce->data[offset - ce->off];
       if (size > 8) {
@@ -1250,11 +1338,11 @@ SizeT ML_(img_get_some)(/*OUT*/void* dst,
    UChar* dstU = (UChar*)dst;
    /* Use |get| in the normal way to get the first byte of the range.
       This guarantees to put the cache entry containing |offset| in
-      position zero. */
+      img->mru. */
    dstU[0] = get(img, offset);
    /* Now just read as many bytes as we can (or need) directly out of
-      entry zero, without bothering to call |get| each time. */
-   const CEnt* ce = img->ces[0];
+      img->mru, without bothering to call |get| each time. */
+   const CEnt* ce = img->mru;
    vg_assert(ce && ce->used >= 1);
    vg_assert(is_in_CEnt(ce, offset));
    SizeT nToCopy = size - 1;
@@ -1271,9 +1359,9 @@ SizeT ML_(img_strlen)(DiImage* img, DiOffT off)
    ensure_valid(img, off, 1, "ML_(img_strlen)");
    SizeT i = 0;
    while (True) {
-      /* Scan for the terminator inside the cache entry at position zero,
+      /* Scan for the terminator inside the cache entry at img->mru,
          which avoids a cache lookup for every byte of the string. */
-      const CEnt* ce = img->ces[0];
+      const CEnt* ce = img->mru;
       DiOffT delta = off + i - ce->off;
       if (LIKELY(delta < ce->used)) {
          const UChar* p      = &ce->data[delta];
@@ -1284,7 +1372,7 @@ SizeT ML_(img_strlen)(DiImage* img, DiOffT off)
          if (j < nAvail) return i;
          /* The string runs past the end of this entry.  Fetching the
             next byte through |get| pulls the entry containing it into
-            position zero, so the scan above can resume there. */
+            img->mru, so the scan above can resume there. */
       }
       if (get(img, off + i) == 0) return i;
       i++;
