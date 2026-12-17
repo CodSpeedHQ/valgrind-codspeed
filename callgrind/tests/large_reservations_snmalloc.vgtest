@@ -1,0 +1,4 @@
+prog: large_reservations
+args: snmalloc
+prereq: awk '/\[stack\]/ { split($1, a, "-"); exit length(a[2]) <= 10 }' /proc/self/maps
+vgopts: -q --callgrind-out-file=/dev/null
