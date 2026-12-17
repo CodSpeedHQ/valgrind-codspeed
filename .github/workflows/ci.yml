@@ -88,6 +88,13 @@ jobs:
           TESTS=$(ls *.vgtest | grep -v bug497723.vgtest)
           perl ../../tests/vg_regtest --valgrind=../../vg-in-place $TESTS
 
+      # The arm64 job runs its copy as part of the decoder tests below.
+      - name: Run the /proc/cpuinfo test
+        if: runner.arch == 'X64'
+        run: |
+          make -C none/tests/amd64 proc_cpuinfo
+          perl tests/vg_regtest none/tests/amd64/proc_cpuinfo
+
       # The arm64 instruction decoder tests run under the `none` tool; Callgrind
       # uses the same decoder. A test whose features the host lacks is skipped
       # by its prereq, so print what the host supports.
@@ -109,6 +116,7 @@ jobs:
           name: callgrind-test-logs-${{ matrix.runner.ubuntu-version }}
           path: |
             callgrind/tests/*.log
+            none/tests/amd64/*.log
             none/tests/arm64/*.log
 
   # `make` builds the vendored submodule; this guards the other supported path,

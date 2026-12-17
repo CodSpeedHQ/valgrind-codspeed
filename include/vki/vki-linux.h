@@ -2697,6 +2697,14 @@ struct vki_vt_consize {
 #define VKI_VT_UNLOCKSWITCH 0x560C  /* allow vt switching */
 
 //----------------------------------------------------------------------
+// From linux-6.12/include/uapi/linux/auxvec.h
+//----------------------------------------------------------------------
+
+#define VKI_AT_NULL   0
+#define VKI_AT_HWCAP  16
+#define VKI_AT_HWCAP2 26
+
+//----------------------------------------------------------------------
 // From linux-2.6.19/include/linux/prctl.h
 //----------------------------------------------------------------------
 
@@ -2796,6 +2804,9 @@ struct vki_vt_consize {
 #define VKI_PR_PAC_RESET_KEYS		54
 #define VKI_PR_SET_TAGGED_ADDR_CTRL	55
 #define VKI_PR_GET_TAGGED_ADDR_CTRL	56
+
+#define VKI_PR_SME_SET_VL		63
+#define VKI_PR_SME_GET_VL		64
 
 #define VKI_PR_GET_AUXV			0x41555856
 

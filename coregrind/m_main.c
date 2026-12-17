@@ -32,6 +32,7 @@
 #include "pub_core_threadstate.h"
 #include "pub_core_xarray.h"
 #include "pub_core_clientstate.h"
+#include "pub_core_cpuinfo.h"
 #include "pub_core_aspacemgr.h"
 #include "pub_core_aspacehl.h"
 #include "pub_core_clreq.h"
@@ -1770,6 +1771,11 @@ Int valgrind_main ( Int argc, HChar **argv, HChar **envp )
          VG_(err_config_error)("Can't delete client auxv file in %s\n", buf2);
 
       VG_(cl_auxv_fd) = fd;
+
+#if defined(VGO_linux)
+      VG_(debugLog)(1, "main", "Create fake /proc/cpuinfo\n");
+      VG_(cl_cpuinfo_fd) = VG_(make_fake_cpuinfo_fd)();
+#endif
 
 #if defined(VGO_solaris)
       /* Fake /proc/<pid>/psinfo on Solaris.

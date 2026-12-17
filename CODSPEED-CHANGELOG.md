@@ -37,6 +37,27 @@ matching Linux on AArch64.
 
 ## Features
 
+### Linux: `/proc/cpuinfo` lists only the CPU features the program can use
+
+Valgrind hides the CPU features it can't run from CPUID (amd64) and from
+`AT_HWCAP`/`AT_HWCAP2` (arm64), but a program that read `/proc/cpuinfo` still
+saw the host's full list, for example `avx512f` or `sve2`. Code that picks
+instructions from that file, such as LLVM's host CPU detection on arm64, then
+stopped with SIGILL.
+
+A program that opens `/proc/cpuinfo` now gets a copy that matches what it sees
+through CPUID or the HWCAPs:
+
+- amd64: the `flags` line keeps only the flags that the emulated CPUID
+  reports, and `vendor_id`, `cpu family`, `model`, `model name`, `stepping`
+  and `cpuid level` describe the emulated CPU.
+- arm64: the `Features` line lists exactly the `AT_HWCAP`/`AT_HWCAP2` bits the
+  program gets, and `CPU implementer`, `CPU variant`, `CPU part` and
+  `CPU revision` are zero.
+
+On arm64, `prctl(PR_SVE_GET_VL)`, `PR_SVE_SET_VL`, `PR_SME_GET_VL` and
+`PR_SME_SET_VL` now fail with `EINVAL`, as on a CPU without SVE or SME.
+
 ### arm64: SHA-3 instructions (FEAT_SHA3)
 
 Valgrind now decodes `EOR3`, `BCAX`, `RAX1` and `XAR`, and reports

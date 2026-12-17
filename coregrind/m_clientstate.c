@@ -74,6 +74,7 @@ Int VG_(cl_cmdline_fd) = -1;
 
 /* A fd which refers to the fake /proc/<pid>/auxv in /tmp. */
 Int VG_(cl_auxv_fd) = -1;
+Int VG_(cl_cpuinfo_fd) = -1;
 
 #if defined(VGO_solaris)
 /* A fd which refers to the fake /proc/<pid>/psinfo in /tmp. */

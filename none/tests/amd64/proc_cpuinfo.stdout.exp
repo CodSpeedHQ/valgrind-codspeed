@@ -1,0 +1,3 @@
+flags match CPUID
+vendor matches CPUID
+model name matches CPUID

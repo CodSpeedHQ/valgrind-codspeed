@@ -88,6 +88,7 @@ EXTRA_DIST = \
 	rdrand.vgtest rdrand.stdout.exp rdrand.stderr.exp \
 	rdseed.vgtest rdseed.stdout.exp rdseed.stderr.exp \
 	deterministic_rng.vgtest deterministic_rng.stdout.exp deterministic_rng.stderr.exp \
+	proc_cpuinfo.vgtest proc_cpuinfo.stdout.exp proc_cpuinfo.stderr.exp \
 	redundantRexW.vgtest redundantRexW.stdout.exp \
 	redundantRexW.stderr.exp \
 	smc1.stderr.exp smc1.stdout.exp smc1.vgtest \
@@ -118,6 +119,7 @@ check_PROGRAMS = \
 	getseg \
 	$(INSN_TESTS) \
 	nan80and64 \
+	proc_cpuinfo \
 	rcl-amd64 \
 	redundantRexW \
 	smc1 \
