@@ -11,11 +11,12 @@ on:
     # 7 days, and PRs can only restore caches from their own ref or master.
     - cron: "0 6 * * 1,4"
 
+permissions:
+  contents: read
+
 jobs:
   benchmarks:
-    # Gen 2 macro runner (x86-64, Ryzen 9950X). The bare `codspeed-macro`
-    # label is Gen 1 (arm64 Graviton).
-    runs-on: codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
+    runs-on: ${{ matrix.runner }}
     # Bumped from 15m: the walltime benchmarks now run a minimum number of
     # rounds (see the "Generate CodSpeed config" step) instead of a single
     # sample, which increases the benchmarking phase's duration. With no
@@ -24,10 +25,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Gen 2 macro runner (x86-64, Ryzen 9950X). The bare `codspeed-macro`
+        # label is Gen 1 (arm64 Graviton).
+        runner:
+          - codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
         valgrind:
           - "3.26.0"
           - "3.25.1"
           - "local"
+        upload: [true]
+        include:
+          # Checks that every benchmark runs under the local build on arm64.
+          # GitHub's arm64 runners are shared VMs, so one round per benchmark is
+          # enough and nothing is uploaded.
+          - runner: ubuntu-24.04-arm
+            valgrind: "local"
+            upload: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -119,11 +132,14 @@ jobs:
           ./generate_config.py
           --valgrind /usr/local/bin/valgrind
           --output codspeed.yml
-          --warmup-time 1s
-          --min-rounds 5
+          --warmup-time ${{ matrix.upload && '1s' || '0s' }}
+          --min-rounds ${{ matrix.upload && '5' || '1' }}
 
       - name: Run the benchmarks
         uses: CodSpeedHQ/action@main
+        env:
+          CODSPEED_SKIP_UPLOAD: ${{ !matrix.upload }}
+          CODSPEED_PROFILER_ENABLED: ${{ matrix.upload }}
         with:
           mode: walltime
           config: bench/codspeed.yml
