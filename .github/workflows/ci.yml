@@ -21,6 +21,10 @@ jobs:
             ubuntu-version: 24.04
           - platform: ubuntu-26.04
             ubuntu-version: 26.04
+          - platform: ubuntu-24.04-arm
+            ubuntu-version: 24.04-arm
+          - platform: ubuntu-26.04-arm
+            ubuntu-version: 26.04-arm
 
     runs-on: ${{ matrix.runner.platform }}
 
@@ -84,12 +88,28 @@ jobs:
           TESTS=$(ls *.vgtest | grep -v bug497723.vgtest)
           perl ../../tests/vg_regtest --valgrind=../../vg-in-place $TESTS
 
+      # The arm64 instruction decoder tests run under the `none` tool; Callgrind
+      # uses the same decoder. A test whose features the host lacks is skipped
+      # by its prereq, so print what the host supports.
+      - name: Show the host CPU features
+        if: runner.arch == 'ARM64'
+        run: grep -m1 '^Features' /proc/cpuinfo
+
+      - name: Run arm64 decoder tests
+        if: runner.arch == 'ARM64'
+        run: |
+          make -C tests check
+          make -C none/tests/arm64 check
+          perl tests/vg_regtest none/tests/arm64
+
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: callgrind-test-logs-${{ matrix.runner.ubuntu-version }}
-          path: callgrind/tests/*.log
+          path: |
+            callgrind/tests/*.log
+            none/tests/arm64/*.log
 
   # `make` builds the vendored submodule; this guards the other supported path,
   # --with-capstone=PATH, which debian/rules forwards CAPSTONE_DIR to.
