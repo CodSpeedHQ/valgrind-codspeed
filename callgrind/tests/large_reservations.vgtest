@@ -1,0 +1,3 @@
+prog: large_reservations
+args: wasm
+vgopts: -q --callgrind-out-file=/dev/null

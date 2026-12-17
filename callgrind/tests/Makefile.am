@@ -21,6 +21,10 @@ EXTRA_DIST = \
 	prctl_get_auxv.stdout.exp \
 	deterministic_rng.vgtest deterministic_rng.stderr.exp \
 	deterministic_rng.stdout.exp \
+	large_reservations.vgtest large_reservations.stderr.exp \
+	large_reservations.stdout.exp \
+	large_reservations_snmalloc.vgtest large_reservations_snmalloc.stderr.exp \
+	large_reservations_snmalloc.stdout.exp \
 	find_debuginfo.vgtest find_debuginfo.stderr.exp find_debuginfo.post.exp \
 	runtime_obj_skip_py.vgtest runtime_obj_skip_py.stderr.exp runtime_obj_skip_py.post.exp \
 	runtime_obj_skip_py.py runtime_obj_skip_py_shim.c \
@@ -49,7 +53,7 @@ EXTRA_DIST = \
 	rep_bulk.post.exp rep_bulk_legacy.post.exp rep_bulk_check.pl \
 	rep_bulk.stderr.exp rep_bulk_legacy.stderr.exp
 
-check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk
+check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk large_reservations
 if HAVE_PR_GET_AUXV
 check_PROGRAMS += prctl_get_auxv
 endif
