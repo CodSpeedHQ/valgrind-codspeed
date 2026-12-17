@@ -3671,6 +3671,54 @@ void amd64g_dirtyhelper_CPUID_avx2 ( VexGuestAMD64State* st,
 #  undef SET_ABCD
 }
 
+/* This isn't entirely correct, CPUID should depend on the VEX
+   capabilities, not on the underlying CPU. See bug #324882. */
+void* amd64g_cpuid_helper ( UInt hwcaps, /*OUT*/const HChar** name )
+{
+#  define HELPER(_f) do { *name = #_f; return &_f; } while (0)
+   Bool ssse3_cx16 = (hwcaps & VEX_HWCAPS_AMD64_SSSE3)
+                     && (hwcaps & VEX_HWCAPS_AMD64_CX16);
+   if (ssse3_cx16 && (hwcaps & VEX_HWCAPS_AMD64_AVX2))
+      HELPER(amd64g_dirtyhelper_CPUID_avx2);         /* Core i7-4910 */
+   if (ssse3_cx16 && (hwcaps & VEX_HWCAPS_AMD64_AVX))
+      HELPER(amd64g_dirtyhelper_CPUID_avx_and_cx16); /* Core i5-2300 */
+   if (ssse3_cx16 && (hwcaps & VEX_HWCAPS_AMD64_RDTSCP))
+      HELPER(amd64g_dirtyhelper_CPUID_sse42_and_cx16);
+   if (ssse3_cx16)
+      HELPER(amd64g_dirtyhelper_CPUID_sse3_and_cx16); /* Core i5-670 */
+   HELPER(amd64g_dirtyhelper_CPUID_baseline);        /* SSE2, no CX16 */
+#  undef HELPER
+}
+
+/* VISIBLE TO LIBVEX CLIENT */
+void LibVEX_GuestAMD64_cpuid ( UInt hwcaps, UInt leaf, UInt subleaf,
+                               /*OUT*/UInt* eax, /*OUT*/UInt* ebx,
+                               /*OUT*/UInt* ecx, /*OUT*/UInt* edx )
+{
+   VexGuestAMD64State st;
+   LibVEX_GuestAMD64_initialise(&st);
+   st.guest_RAX = leaf;
+   st.guest_RCX = subleaf;
+
+   const HChar* name;
+   void* helper = amd64g_cpuid_helper(hwcaps, &name);
+   if (helper == &amd64g_dirtyhelper_CPUID_avx2
+       || helper == &amd64g_dirtyhelper_CPUID_avx_and_cx16) {
+      void (*fn)(VexGuestAMD64State*, ULong, ULong, ULong) = helper;
+      fn(&st, (hwcaps & VEX_HWCAPS_AMD64_F16C) != 0,
+         (hwcaps & VEX_HWCAPS_AMD64_RDRAND) != 0,
+         (hwcaps & VEX_HWCAPS_AMD64_RDSEED) != 0);
+   } else {
+      void (*fn)(VexGuestAMD64State*) = helper;
+      fn(&st);
+   }
+
+   *eax = (UInt)st.guest_RAX;
+   *ebx = (UInt)st.guest_RBX;
+   *ecx = (UInt)st.guest_RCX;
+   *edx = (UInt)st.guest_RDX;
+}
+
 
 /*---------------------------------------------------------------*/
 /*--- Misc integer helpers, including rotates and crypto.     ---*/
