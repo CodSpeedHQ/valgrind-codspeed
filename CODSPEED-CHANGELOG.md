@@ -37,6 +37,14 @@ matching Linux on AArch64.
 
 ## Features
 
+### arm64: SHA-3 instructions (FEAT_SHA3)
+
+Valgrind now decodes `EOR3`, `BCAX`, `RAX1` and `XAR`, and reports
+`HWCAP_SHA3` in `AT_HWCAP` and the SHA3 field in `ID_AA64ISAR0_EL1` when the
+host supports them. Before, a program that ran one of these instructions, for
+example Keccak/SHA-3 code on a CPU with FEAT_SHA3, stopped with SIGILL under
+Valgrind but ran correctly natively.
+
 ### REP bulk cost model for `rep movs` / `rep stos`
 
 With `--rep-bulk-cost=yes`, Callgrind prices amd64 `rep movs` and `rep stos`

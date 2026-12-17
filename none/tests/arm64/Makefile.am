@@ -28,7 +28,8 @@ EXTRA_DIST = \
 	ldxp_stxp_basisimpl.vgtest \
 	ldxp_stxp_fallbackimpl.stdout.exp ldxp_stxp_fallbackimpl.stderr.exp \
 	ldxp_stxp_fallbackimpl.vgtest sha512_v82.stdout.exp sha512_v82.stderr.exp \
-	sha512_v82.vgtest
+	sha512_v82.vgtest \
+	sha3_v82.stdout.exp sha3_v82.stderr.exp sha3_v82.vgtest
 
 check_PROGRAMS = \
 	allexec \
@@ -57,7 +58,7 @@ if BUILD_ARMV82_TESTS
 endif
 
 if HAVE_SHA3
-  check_PROGRAMS += sha512_v82
+  check_PROGRAMS += sha512_v82 sha3_v82
 endif
 
 if HAVE_CONSTEXPR_IF
@@ -86,6 +87,7 @@ fp_and_simd_v82_CFLAGS = $(AM_CFLAGS) -march=armv8.2-a+fp16+crypto
 # SHA-512 is not part of SHA-3, either as an algorithm or in Arm features, but
 # GCC lumps SHA-512 and SHA-3 extensions together as "sha3".
 sha512_v82_CFLAGS = $(AM_CFLAGS) -march=armv8.2-a+sha3
+sha3_v82_CFLAGS   = $(AM_CFLAGS) -march=armv8.2-a+sha3
 fcvta_s_u_SOURCES  = fcvta_s_u.cpp
 fcvta_s_u_CXXFLAGS = ${AM_CXXFLAGS} -std=c++17
 frinta_frintn_SOURCES  = frinta_frintn.cpp
@@ -95,6 +97,7 @@ integer_CFLAGS     = $(AM_CFLAGS) -g -O0 -DTEST_BFM=0
 fp_and_simd_SOURCES     = fp_and_simd.c simd.h simd.c
 fp_and_simd_v82_SOURCES = fp_and_simd_v82.c simd.h simd.c
 sha512_v82_SOURCES      = sha512_v82.c simd.h simd.c
+sha3_v82_SOURCES        = sha3_v82.c simd.h simd.c
 
 bug489338_LDADD    = -lm
 deterministic_rng_LDADD = -lpthread
@@ -102,3 +105,4 @@ fp_and_simd_LDADD  = -lm
 simd_v81_LDADD     = -lm
 fp_and_simd_v82_LDADD  = -lm
 sha512_v82_LDADD  = -lm
+sha3_v82_LDADD    = -lm

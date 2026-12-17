@@ -920,7 +920,7 @@ ULong arm64g_dirtyhelper_MRS_ID_AA64ISAR0_EL1 ( void )
    // 5 - Atomic bits
    // 6 - TME (unsupported)
    // 7 - RDM
-   // 8 - SHA3 (unsupported)
+   // 8 - SHA3
    // 9 - SM3 (unsupported)
    // 10 - SM4 (unsupported)
    // 11 - DP
@@ -928,7 +928,7 @@ ULong arm64g_dirtyhelper_MRS_ID_AA64ISAR0_EL1 ( void )
 
    //     1          10
    //     5432109876543210
-   w &= 0xF000F000F0FFFFFFULL;
+   w &= 0xF000F00FF0FFFFFFULL;
 
    return w;
 #  else

@@ -15149,7 +15149,99 @@ Bool dis_AdvSIMD_crypto_three_reg_sha512(/*MB_OUT*/DisResult* dres, UInt insn)
       return True;
    }
 
+   if (bitO == 0 && opc == BITS2(1,1)) {
+      /* -------- 0,11 RAX1 Vd.2D, Vn.2D, Vm.2D -------- */
+      /* Vd = Vn ^ rol64(Vm, 1), per 64-bit lane. */
+      IRTemp vN = newTemp(Ity_V128);
+      IRTemp vM = newTemp(Ity_V128);
+      assign(vN, getQReg128(nn));
+      assign(vM, getQReg128(mm));
+      IRExpr* rol = binop(Iop_OrV128,
+                          binop(Iop_ShlN64x2, mkexpr(vM), mkU8(1)),
+                          binop(Iop_ShrN64x2, mkexpr(vM), mkU8(63)));
+      putQReg128(dd, binop(Iop_XorV128, mkexpr(vN), rol));
+      DIP("rax1 v%u.2d, v%u.2d, v%u.2d\n", dd, nn, mm);
+      return True;
+   }
+
    return False;
+#  undef INSN
+}
+
+
+static
+Bool dis_AdvSIMD_crypto_four_reg(/*MB_OUT*/DisResult* dres, UInt insn)
+{
+   /* 31   27   23 22 20 15 14 9 4
+      1100 1110 0  op m  0  a  n d
+      Decode fields are: op
+   */
+#  define INSN(_bMax,_bMin)  SLICE_UInt(insn, (_bMax), (_bMin))
+   if (INSN(31,23) != BITS9(1,1,0,0,1,1,1,0,0) || INSN(15,15) != 0) {
+      return False;
+   }
+   UInt op = INSN(22,21);
+   UInt mm = INSN(20,16);
+   UInt aa = INSN(14,10);
+   UInt nn = INSN(9,5);
+   UInt dd = INSN(4,0);
+   if (op != BITS2(0,0) && op != BITS2(0,1)) {
+      /* SM3SS1 and the unallocated op=11 are not handled. */
+      return False;
+   }
+   IRTemp vN = newTemp(Ity_V128);
+   IRTemp vM = newTemp(Ity_V128);
+   IRTemp vA = newTemp(Ity_V128);
+   assign(vN, getQReg128(nn));
+   assign(vM, getQReg128(mm));
+   assign(vA, getQReg128(aa));
+   if (op == BITS2(0,0)) {
+      /* -------- 00 EOR3 Vd.16B, Vn.16B, Vm.16B, Va.16B -------- */
+      putQReg128(dd, binop(Iop_XorV128,
+                           binop(Iop_XorV128, mkexpr(vN), mkexpr(vM)),
+                           mkexpr(vA)));
+      DIP("eor3 v%u.16b, v%u.16b, v%u.16b, v%u.16b\n", dd, nn, mm, aa);
+      return True;
+   }
+   /* -------- 01 BCAX Vd.16B, Vn.16B, Vm.16B, Va.16B -------- */
+   /* Vd = Vn ^ (Vm & ~Va) */
+   putQReg128(dd, binop(Iop_XorV128,
+                        mkexpr(vN),
+                        binop(Iop_AndV128,
+                              mkexpr(vM), unop(Iop_NotV128, mkexpr(vA)))));
+   DIP("bcax v%u.16b, v%u.16b, v%u.16b, v%u.16b\n", dd, nn, mm, aa);
+   return True;
+#  undef INSN
+}
+
+
+static
+Bool dis_AdvSIMD_crypto_xar(/*MB_OUT*/DisResult* dres, UInt insn)
+{
+   /* 31   27   23  20 15   9 4
+      1100 1110 100 m  imm6 n d
+   */
+#  define INSN(_bMax,_bMin)  SLICE_UInt(insn, (_bMax), (_bMin))
+   if (INSN(31,21) != BITS11(1,1,0,0,1,1,1,0,1,0,0)) {
+      return False;
+   }
+   UInt mm   = INSN(20,16);
+   UInt imm6 = INSN(15,10);
+   UInt nn   = INSN(9,5);
+   UInt dd   = INSN(4,0);
+   /* -------- XAR Vd.2D, Vn.2D, Vm.2D, #imm6 -------- */
+   /* Vd = ror64(Vn ^ Vm, imm6), per 64-bit lane. */
+   IRTemp x = newTemp(Ity_V128);
+   assign(x, binop(Iop_XorV128, getQReg128(nn), getQReg128(mm)));
+   if (imm6 == 0) {
+      putQReg128(dd, mkexpr(x));
+   } else {
+      putQReg128(dd, binop(Iop_OrV128,
+                           binop(Iop_ShrN64x2, mkexpr(x), mkU8(imm6)),
+                           binop(Iop_ShlN64x2, mkexpr(x), mkU8(64 - imm6))));
+   }
+   DIP("xar v%u.2d, v%u.2d, v%u.2d, #%u\n", dd, nn, mm, imm6);
+   return True;
 #  undef INSN
 }
 
@@ -16350,6 +16442,10 @@ Bool dis_ARM64_simd_and_fp(/*MB_OUT*/DisResult* dres, UInt insn,
    ok = dis_AdvSIMD_crypto_three_reg_sha512(dres, insn);
    if (UNLIKELY(ok)) return True;
    ok = dis_AdvSIMD_crypto_two_reg_sha512(dres, insn);
+   if (UNLIKELY(ok)) return True;
+   ok = dis_AdvSIMD_crypto_four_reg(dres, insn);
+   if (UNLIKELY(ok)) return True;
+   ok = dis_AdvSIMD_crypto_xar(dres, insn);
    if (UNLIKELY(ok)) return True;
    ok = dis_AdvSIMD_fp_compare(dres, insn);
    if (UNLIKELY(ok)) return True;
