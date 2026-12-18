@@ -1,0 +1,4 @@
+prog: debuginfo_inline_names
+vgopts: -q --read-inline-info=yes --compress-strings=no --callgrind-out-file=callgrind.out.debuginfo_inline_names
+post: awk '/^fn=main$/ { m = 1; next } m && /^fn=/ { exit } m && /^cfni=debuginfo_inline_name_/' callgrind.out.debuginfo_inline_names | LC_ALL=C sort -u
+cleanup: rm -f callgrind.out.debuginfo_inline_names

@@ -169,6 +169,7 @@
 /callgrind/tests/runtime_obj_skip_underflow
 /callgrind/tests/prctl_get_auxv
 /callgrind/tests/deterministic_rng
+/callgrind/tests/debuginfo_inline_names
 /callgrind/tests/cycledecode_cache
 /callgrind/tests/dedup_hash
 /callgrind/tests/*.so

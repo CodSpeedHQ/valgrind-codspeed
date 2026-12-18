@@ -53,17 +53,20 @@ EXTRA_DIST = \
 	debuginfo_strings_zlib.vgtest debuginfo_strings_zlib.stderr.exp debuginfo_strings_zlib.post.exp \
 	debuginfo_strings_zlib_gnu.vgtest debuginfo_strings_zlib_gnu.stderr.exp debuginfo_strings_zlib_gnu.post.exp \
 	debuginfo_strings_zstd.vgtest debuginfo_strings_zstd.stderr.exp debuginfo_strings_zstd.post.exp \
+	debuginfo_inline_names.vgtest debuginfo_inline_names.stderr.exp \
+	debuginfo_inline_names.stdout.exp debuginfo_inline_names.post.exp \
 	cycledecode_cache.vgtest cycledecode_cache.stderr.exp \
 	cycledecode_cache.stdout.exp \
 	dedup_hash.vgtest dedup_hash.stderr.exp dedup_hash.stdout.exp
 
 check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk debuginfo_strings \
-	cycledecode_cache dedup_hash
+	cycledecode_cache dedup_hash debuginfo_inline_names
 if HAVE_PR_GET_AUXV
 check_PROGRAMS += prctl_get_auxv
 endif
 
 debuginfo_strings_CFLAGS = $(AM_CFLAGS) -g -O0
+debuginfo_inline_names_CFLAGS = $(AM_CFLAGS) -O2 -g
 
 AM_CFLAGS   += $(AM_FLAG_M3264_PRI)
 AM_CXXFLAGS += $(AM_FLAG_M3264_PRI)
