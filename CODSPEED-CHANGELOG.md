@@ -4,6 +4,13 @@ This file documents changes made to Valgrind for CodSpeed integration, beyond th
 
 ## Fixes
 
+### Debuginfo: correct source file names with GNU `.zdebug_*` sections
+
+With DWARF 5 debug info compressed as GNU `.zdebug_*` sections (for example
+`-gz=zlib-gnu`), Valgrind read source file names from `.zdebug_str` instead
+of `.zdebug_line_str`. Functions could then be attributed to a garbled
+file name. Valgrind now reads them from `.zdebug_line_str`.
+
 ### Linux: glibc reports the main thread stack size correctly again
 
 `pthread_getattr_np` reports the main thread's stack size as `RLIMIT_STACK`

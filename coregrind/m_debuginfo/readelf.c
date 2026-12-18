@@ -3313,7 +3313,7 @@ Bool ML_(read_elf_debug) ( struct _DebugInfo* di )
 
          FIND_MIMG(   ".debug_line_str",    debug_line_str_escn)
          if (!ML_(sli_is_valid)(debug_line_str_escn))
-            FIND_MIMG(".zdebug_str",        debug_line_str_escn)
+            FIND_MIMG(".zdebug_line_str",   debug_line_str_escn)
 
          FIND_MIMG(   ".debug_ranges",      debug_ranges_escn)
          if (!ML_(sli_is_valid)(debug_ranges_escn))
