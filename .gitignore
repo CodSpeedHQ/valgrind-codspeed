@@ -164,6 +164,7 @@
 /callgrind/tests/threads
 /callgrind/tests/inline-samefile
 /callgrind/tests/inline-crossfile
+/callgrind/tests/inline-many
 /callgrind/tests/find_debuginfo
 /callgrind/tests/runtime_obj_skip_c
 /callgrind/tests/runtime_obj_skip_underflow

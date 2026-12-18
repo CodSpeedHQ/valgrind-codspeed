@@ -1,0 +1,4 @@
+prog: inline-many
+vgopts: -q --read-inline-info=yes --compress-strings=no --callgrind-out-file=callgrind.out.inline-many
+post: awk '/^fn=main$/ { m = 1; next } m && /^fn=/ { exit } m && /^cfni=inlined_/' callgrind.out.inline-many | LC_ALL=C sort -u
+cleanup: rm -f callgrind.out.inline-many
