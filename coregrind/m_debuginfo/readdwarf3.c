@@ -1001,14 +1001,15 @@ static XArray* unitary_range_list ( Addr aMin, Addr aMax )
 /* Enumerate the address ranges starting at img-offset
    'debug_ranges_offset' in .debug_ranges.  Results are biased with
    'svma_of_referencing_CU' and so I believe are correct SVMAs for the
-   object as a whole.  This function allocates the XArray, and the
-   caller must deallocate it. */
+   object as a whole.  Refill the caller's scratch array, or allocate a
+   new array for the caller to own if scratch is NULL. */
 __attribute__((noinline))
 static XArray* /* of AddrRange */
 get_range_list ( const CUConst* cc,
                  Bool     td3,
                  UWord    debug_ranges_offset,
-                 Addr     svma_of_referencing_CU )
+                 Addr     svma_of_referencing_CU,
+                 XArray*  scratch )
 {
    Addr      base;
    Cursor    ranges;
@@ -1031,9 +1032,13 @@ get_range_list ( const CUConst* cc,
 
    set_position_of_Cursor( &ranges, debug_ranges_offset );
 
-   /* Who frees this xa?  varstack_preen() does. */
-   xa = VG_(newXA)( ML_(dinfo_zalloc), "di.readdwarf3.grl.1", ML_(dinfo_free),
-                    sizeof(AddrRange) );
+   if (scratch != NULL) {
+      xa = scratch;
+      VG_(dropTailXA)( xa, VG_(sizeXA)(xa) );
+   } else {
+      xa = VG_(newXA)( ML_(dinfo_zalloc), "di.readdwarf3.grl.1",
+                       ML_(dinfo_free), sizeof(AddrRange) );
+   }
    base = 0;
    if (cc->version < 5) {
       while (True) {
@@ -3000,7 +3005,7 @@ static void parse_var_DIE (
       if ((!have_lo) && (!have_hi1) && have_range) {
          varstack_push( cc, parser, td3, 
                         get_range_list( cc, td3,
-                                        rangeoff, cc->cu_svma ),
+                                        rangeoff, cc->cu_svma, NULL ),
                         level,
                         False/*isFunc*/, NULL/*fbGX*/ );
       } else
@@ -3017,7 +3022,7 @@ static void parse_var_DIE (
             instead. */
          varstack_push( cc, parser, td3, 
                         get_range_list( cc, td3,
-                                        rangeoff, cc->cu_svma ),
+                                        rangeoff, cc->cu_svma, NULL ),
                         level,
                         False/*isFunc*/, NULL/*fbGX*/ );
       } else {
@@ -3094,7 +3099,7 @@ static void parse_var_DIE (
             a range list. */
          varstack_push( cc, parser, td3, 
                         get_range_list( cc, td3,
-                                        rangeoff, cc->cu_svma ),
+                                        rangeoff, cc->cu_svma, NULL ),
                         level, isFunc, fbGX );
       } else
       if (have_lo && (!have_hi1) && (!have_range)) {
@@ -3387,6 +3392,7 @@ static void parse_var_DIE (
 typedef
    struct {
       UWord sibling; // sibling of the last read DIE (if it has a sibling).
+      XArray* ranges; // scratch, never stored in the variable range tree
    }
    D3InlParser;
 
@@ -3559,7 +3565,7 @@ static Bool parse_inl_DIE (
             Then text_debug_bias is added when a (non global) var
             is recorded (see just before the call to ML_(addVar)) */
          ranges = get_range_list( cc, td3,
-                                  rangeoff, cc->cu_svma );
+                                  rangeoff, cc->cu_svma, parser->ranges );
          for (j = 0; j < VG_(sizeXA)( ranges ); j++) {
             AddrRange* range = (AddrRange*) VG_(indexXA)( ranges, j );
             ML_(addInlInfo) (cc->di,
@@ -3572,7 +3578,6 @@ static Bool parse_inl_DIE (
                              caller_fndn_ix,
                              caller_lineno, level);
          }
-         VG_(deleteXA)( ranges );
       } else
          goto_bad_DIE;
    }
@@ -5395,8 +5400,8 @@ static void trace_debug_abbrev (const DebugInfo* di,
 }
 
 static
-void new_dwarf3_reader_wrk ( 
-   DebugInfo* di,
+void new_dwarf3_reader_wrk (
+   DebugInfo* di, XArray* inl_ranges,
    __attribute__((noreturn)) void (*barf)( const HChar* ),
    DiSlice escn_debug_info,      DiSlice escn_debug_types,
    DiSlice escn_debug_abbv,      DiSlice escn_debug_line,
@@ -5440,6 +5445,7 @@ void new_dwarf3_reader_wrk (
    /* Zero out all parsers. Parsers will really be initialised
       according to VG_(clo_read_*_info). */
    VG_(memset)( &inlparser, 0, sizeof(inlparser) );
+   inlparser.ranges = inl_ranges;
 
    if (VG_(clo_read_var_info)) {
       /* We'll park the harvested type information in here.  Also create
@@ -6228,6 +6234,10 @@ ML_(new_dwarf3_reader) (
    DiSlice escn_debug_addr,      DiSlice escn_debug_str_offsets
 )
 {
+   /* Keep ownership here: barf can jump out of the range decoder. */
+   XArray* inl_ranges = VG_(clo_read_inline_info)
+      ? VG_(newXA)( ML_(dinfo_zalloc), "di.readdwarf3.inl_ranges",
+                    ML_(dinfo_free), sizeof(AddrRange) ) : NULL;
    volatile Int  jumped;
    volatile Bool td3 = di->trace_symtab;
 
@@ -6242,7 +6252,7 @@ ML_(new_dwarf3_reader) (
    jumped = VG_MINIMAL_SETJMP(d3rd_jmpbuf);
    if (jumped == 0) {
       /* try this ... */
-      new_dwarf3_reader_wrk( di, barf,
+      new_dwarf3_reader_wrk( di, inl_ranges, barf,
                              escn_debug_info,     escn_debug_types,
                              escn_debug_abbv,     escn_debug_line,
                              escn_debug_str,      escn_debug_ranges,
@@ -6266,6 +6276,9 @@ ML_(new_dwarf3_reader) (
 
    d3rd_jmpbuf_valid  = False;
    d3rd_jmpbuf_reason = NULL;
+
+   if (inl_ranges != NULL)
+      VG_(deleteXA)(inl_ranges);
 
    /* Always call this even after .debug_info reading failed, to make sure
       any known inlined subroutine names are resolved and memory freed.  */
