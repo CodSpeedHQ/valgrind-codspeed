@@ -249,16 +249,51 @@ void VG_(freezeDedupPA) (DedupPoolAlloc *ddpa,
 }
 
 
-// hash function used by gawk and SDBM.
-static UInt sdbm_hash (const UChar* buf, UInt len )
+static UWord ddpa_hash (const UChar* buf, SizeT len)
 {
-  UInt h;
-  UInt i;
+#if defined(VGA_amd64) || defined(VGA_arm64)
+   typedef ULong __attribute__((aligned(1), may_alias)) u64_ua;
+   typedef UInt  __attribute__((aligned(1), may_alias)) u32_ua;
+   const ULong mix1 = 0xbf58476d1ce4e5b9ULL;
+   const ULong mix2 = 0x94d049bb133111ebULL;
+   ULong h1 = 0x9e3779b97f4a7c15ULL ^ (ULong)len;
 
-  h = 0;
-  for (i = 0; i < len; i++)
-    h = *buf++ + (h<<6) + (h<<16) - h;
-  return h;
+   /* Mix independent words in pairs; the table compares contents on a hit. */
+   if (len >= 16) {
+      ULong h2 = 0x517cc1b727220a95ULL ^ (ULong)len;
+      do {
+         h1 = (h1 ^ *(const u64_ua*)buf) * mix1;
+         h2 = (h2 ^ *(const u64_ua*)(buf + 8)) * mix2;
+         buf += 16;
+         len -= 16;
+      } while (len >= 16);
+      h1 ^= (h2 >> 31) ^ (h2 * mix1);
+   }
+   if (len >= 8) {
+      h1 = (h1 ^ *(const u64_ua*)buf) * mix1;
+      buf += 8;
+      len -= 8;
+   }
+   if (len >= 4) {
+      h1 = (h1 ^ *(const u32_ua*)buf) * mix2;
+      buf += 4;
+      len -= 4;
+   }
+   while (len != 0) {
+      h1 = (h1 ^ *buf++) * mix2;
+      len--;
+   }
+   h1 ^= h1 >> 30;
+   h1 *= mix1;
+   h1 ^= h1 >> 27;
+   return (UWord)h1;
+#else
+   /* SDBM hash. */
+   UInt h = 0;
+   for (SizeT i = 0; i < len; i++)
+      h = *buf++ + (h<<6) + (h<<16) - h;
+   return h;
+#endif
 }
 
 static ht_node* allocEltDedupPA (DedupPoolAlloc *ddpa, SizeT eltSzB,
@@ -272,7 +307,7 @@ static ht_node* allocEltDedupPA (DedupPoolAlloc *ddpa, SizeT eltSzB,
 
    ddpa->nr_alloc_calls++;
 
-   ht_elt.key = sdbm_hash (elt, eltSzB);
+   ht_elt.key = ddpa_hash (elt, eltSzB);
 
    ht_elt.elt = elt;
 
