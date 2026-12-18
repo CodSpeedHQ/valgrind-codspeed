@@ -47,12 +47,19 @@ EXTRA_DIST = \
 	inline-crossfile-helper1.h inline-crossfile-helper2.h filter_inline \
 	rep_bulk.c rep_bulk.vgtest rep_bulk_legacy.vgtest \
 	rep_bulk.post.exp rep_bulk_legacy.post.exp rep_bulk_check.pl \
-	rep_bulk.stderr.exp rep_bulk_legacy.stderr.exp
+	rep_bulk.stderr.exp rep_bulk_legacy.stderr.exp \
+	debuginfo_strings.c debuginfo_strings_check.pl \
+	debuginfo_strings.vgtest debuginfo_strings.stderr.exp debuginfo_strings.post.exp \
+	debuginfo_strings_zlib.vgtest debuginfo_strings_zlib.stderr.exp debuginfo_strings_zlib.post.exp \
+	debuginfo_strings_zlib_gnu.vgtest debuginfo_strings_zlib_gnu.stderr.exp debuginfo_strings_zlib_gnu.post.exp \
+	debuginfo_strings_zstd.vgtest debuginfo_strings_zstd.stderr.exp debuginfo_strings_zstd.post.exp
 
-check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk
+check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk debuginfo_strings
 if HAVE_PR_GET_AUXV
 check_PROGRAMS += prctl_get_auxv
 endif
+
+debuginfo_strings_CFLAGS = $(AM_CFLAGS) -g -O0
 
 AM_CFLAGS   += $(AM_FLAG_M3264_PRI)
 AM_CXXFLAGS += $(AM_FLAG_M3264_PRI)
@@ -71,7 +78,19 @@ register_desc_threads_LDADD = -lpthread
 
 # Shim loaded by runtime_obj_skip_py.py via ctypes. Built unconditionally;
 # the test's prereq skips it if the .so is missing.
-check_DATA = runtime_obj_skip_py_shim.so runtime_obj_skip_c_lib.so runtime_obj_skip_underflow_lib.so
+check_DATA = runtime_obj_skip_py_shim.so runtime_obj_skip_c_lib.so runtime_obj_skip_underflow_lib.so \
+	debuginfo_strings_zlib debuginfo_strings_zlib_gnu debuginfo_strings_zstd
+
+# debuginfo_strings with its debug sections compressed in each format.
+# objcopy, not -gz: current ld writes -gz=zlib-gnu debug sections
+# uncompressed. Binutils without zstd support cannot write the zstd copy;
+# its test's prereq then skips it.
+debuginfo_strings_zlib: debuginfo_strings
+	objcopy --compress-debug-sections=zlib $< $@ 2>/dev/null || rm -f $@
+debuginfo_strings_zlib_gnu: debuginfo_strings
+	objcopy --compress-debug-sections=zlib-gnu $< $@ 2>/dev/null || rm -f $@
+debuginfo_strings_zstd: debuginfo_strings
+	objcopy --compress-debug-sections=zstd $< $@ 2>/dev/null || rm -f $@
 
 runtime_obj_skip_py_shim.so: runtime_obj_skip_py_shim.c
 	$(CC) -shared -fPIC -O2 -I$(top_srcdir) -I$(top_srcdir)/include \
@@ -96,4 +115,5 @@ runtime_obj_skip_underflow_LDADD = -l:runtime_obj_skip_underflow_lib.so -ldl
 runtime_obj_skip_underflow_LDFLAGS = $(AM_LDFLAGS) -L. -Wl,-rpath,'$$ORIGIN'
 runtime_obj_skip_underflow_DEPENDENCIES = runtime_obj_skip_underflow_lib.so
 
-CLEANFILES = runtime_obj_skip_py_shim.so runtime_obj_skip_c_lib.so runtime_obj_skip_underflow_lib.so
+CLEANFILES = runtime_obj_skip_py_shim.so runtime_obj_skip_c_lib.so runtime_obj_skip_underflow_lib.so \
+	debuginfo_strings_zlib debuginfo_strings_zlib_gnu debuginfo_strings_zstd

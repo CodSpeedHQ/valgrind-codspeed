@@ -1,0 +1,5 @@
+prereq: test -e debuginfo_strings
+prog: debuginfo_strings
+vgopts: -q --read-inline-info=yes --compress-strings=no --compress-pos=no --dump-line=yes --callgrind-out-file=callgrind.debuginfo_strings.out
+post: perl ./debuginfo_strings_check.pl debuginfo_strings.c callgrind.debuginfo_strings.out
+cleanup: rm -f callgrind.debuginfo_strings.out
