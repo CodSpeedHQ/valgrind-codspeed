@@ -1,0 +1,3 @@
+keys ending at an unreadable page: ok
+equal keys at 16 offsets dedup: ok
+every bit and the length change the hash: ok

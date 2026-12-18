@@ -1,0 +1,2 @@
+prog: dedup_hash
+vgopts: -q --callgrind-out-file=/dev/null
