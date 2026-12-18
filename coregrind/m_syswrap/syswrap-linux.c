@@ -1624,6 +1624,18 @@ PRE(sys_prctl)
       SET_STATUS_Success(total);
       break;
    }
+#if defined(VGP_arm64_linux)
+   case VKI_PR_SVE_SET_VL:
+   case VKI_PR_SVE_GET_VL:
+   case VKI_PR_SME_SET_VL:
+   case VKI_PR_SME_GET_VL:
+      /* VEX runs neither SVE nor SME, so answer like a kernel on a CPU
+         without them. */
+      PRE_REG_READ2(int, "prctl", int, option, unsigned long, arg2);
+      *flags &= ~SfMayBlock;
+      SET_STATUS_Failure(VKI_EINVAL);
+      break;
+#endif
    default:
       PRE_REG_READ5(long, "prctl",
                     int, option, unsigned long, arg2, unsigned long, arg3,
@@ -6286,6 +6298,9 @@ no_client_write:
       }
       return;
    }
+
+   if (ML_(handle_cpuinfo_open)(status, (const HChar *)(Addr)ARG2, ARG3))
+      return;
 
    if (proc_self_exe) {
 
@@ -14396,6 +14411,11 @@ PRE(sys_openat2)
       }
       return;
    }
+
+   if (can_deref_how
+       && ML_(handle_cpuinfo_open)(status, (const HChar *)(Addr)ARG2,
+                                   how->vki_flags))
+      return;
 
    if (proc_self_exe) {
       // do the syscall with VG_(resolved_exename)
