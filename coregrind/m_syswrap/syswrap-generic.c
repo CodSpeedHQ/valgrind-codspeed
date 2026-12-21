@@ -5048,6 +5048,32 @@ Bool ML_(handle_auxv_open)(SyscallStatus *status, const HChar *filename,
 #endif // defined(VGO_linux) || defined(VGO_solaris)
 
 #if defined(VGO_linux)
+/* Handles an open of /proc/cpuinfo by opening the file cooked up at startup
+   (in m_cpuinfo) again, so that each open has its own offset and flags.
+   Returns True if the open was handled (status is set). */
+Bool ML_(handle_cpuinfo_open)(SyscallStatus *status, const HChar *filename,
+                              int flags)
+{
+   if (VG_(cl_cpuinfo_fd) < 0)
+      return False;
+   if (!ML_(safe_to_deref)((const void *) filename, 1)
+       || !VG_STREQ(filename, "/proc/cpuinfo"))
+      return False;
+
+   if (flags & (VKI_O_WRONLY | VKI_O_RDWR | VKI_O_TRUNC)) {
+      SET_STATUS_Failure(VKI_EACCES);
+      return True;
+   }
+
+   HChar path[32];
+   VG_(sprintf)(path, "/proc/self/fd/%d", VG_(cl_cpuinfo_fd));
+#if defined(VKI_O_NOFOLLOW)
+   flags &= ~VKI_O_NOFOLLOW;   /* PATH is a symlink, /proc/cpuinfo isn't */
+#endif
+   SET_STATUS_from_SysRes(VG_(open)(path, flags, 0));
+   return True;
+}
+
 Bool ML_(handle_self_exe_open)(SyscallStatus *status, const HChar *filename,
                                int flags)
 {
@@ -5164,7 +5190,8 @@ PRE(sys_open)
    /* Handle also the case of /proc/self/auxv or /proc/<pid>/auxv
       or /proc/self/exe or /proc/<pid>/exe. */
    if (ML_(handle_auxv_open)(status, (const HChar *)(Addr)ARG1, ARG2)
-       || ML_(handle_self_exe_open)(status, (const HChar *)(Addr)ARG1, ARG2))
+       || ML_(handle_self_exe_open)(status, (const HChar *)(Addr)ARG1, ARG2)
+       || ML_(handle_cpuinfo_open)(status, (const HChar *)(Addr)ARG1, ARG2))
       return;
 
    if (proc_self_exe) {

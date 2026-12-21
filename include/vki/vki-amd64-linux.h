@@ -253,6 +253,7 @@ struct vki_sigcontext {
 #define VKI_O_NONBLOCK	  04000
 #define VKI_O_DIRECT     040000
 #define VKI_O_LARGEFILE	0100000
+#define VKI_O_NOFOLLOW	0400000
 
 #define VKI_AT_FDCWD            -100
 

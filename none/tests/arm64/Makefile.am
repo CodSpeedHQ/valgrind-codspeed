@@ -29,7 +29,8 @@ EXTRA_DIST = \
 	ldxp_stxp_fallbackimpl.stdout.exp ldxp_stxp_fallbackimpl.stderr.exp \
 	ldxp_stxp_fallbackimpl.vgtest sha512_v82.stdout.exp sha512_v82.stderr.exp \
 	sha512_v82.vgtest \
-	sha3_v82.stdout.exp sha3_v82.stderr.exp sha3_v82.vgtest
+	sha3_v82.stdout.exp sha3_v82.stderr.exp sha3_v82.vgtest \
+	proc_cpuinfo.stdout.exp proc_cpuinfo.stderr.exp proc_cpuinfo.vgtest
 
 check_PROGRAMS = \
 	allexec \
@@ -55,6 +56,10 @@ endif
 
 if BUILD_ARMV82_TESTS
   check_PROGRAMS += fp_and_simd_v82
+endif
+
+if VGCONF_OS_IS_LINUX
+  check_PROGRAMS += proc_cpuinfo
 endif
 
 if HAVE_SHA3

@@ -191,6 +191,13 @@ typedef
 extern
 void LibVEX_GuestAMD64_initialise ( /*OUT*/VexGuestAMD64State* vex_state );
 
+/* Run CPUID as the guest sees it, on a host with the given
+   VEX_HWCAPS_AMD64_* capabilities. */
+extern
+void LibVEX_GuestAMD64_cpuid ( UInt hwcaps, UInt leaf, UInt subleaf,
+                               /*OUT*/UInt* eax, /*OUT*/UInt* ebx,
+                               /*OUT*/UInt* ecx, /*OUT*/UInt* edx );
+
 
 /* Extract from the supplied VexGuestAMD64State structure the
    corresponding native %rflags value. */

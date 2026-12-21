@@ -77,6 +77,10 @@ extern Int VG_(cl_cmdline_fd);
 /* Same as above, but for /proc/<pid>/auxv. */
 extern Int VG_(cl_auxv_fd);
 
+/* Same as above, but for /proc/cpuinfo; -1 if the client reads the
+   host's file. */
+extern Int VG_(cl_cpuinfo_fd);
+
 #if defined(VGO_solaris)
 /* Same as above, but for /proc/<pid>/psinfo. */
 extern Int VG_(cl_psinfo_fd);
