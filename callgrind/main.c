@@ -1894,6 +1894,10 @@ void CLG_(post_syscalltime)(ThreadId tid, UInt syscallno,
 
   if (CLG_(clo).collect_systime == systime_no) return;
 
+  /* Another thread may have run while this thread was blocked in the syscall;
+     switch back so cost and bbcc belong to the returning thread. */
+  CLG_(switch_thread)(tid);
+
   if (CLG_(current_state).bbcc) {
     Int o;
     struct vki_timespec ts_now;
