@@ -96,8 +96,6 @@ syscall_thread_attribution_CFLAGS = $(AM_CFLAGS) -O2 -g
 syscall_thread_attribution_LDADD = -lpthread
 deterministic_rng_LDADD = -lpthread
 register_desc_threads_LDADD = -lpthread
-syscall_thread_attribution_CFLAGS = $(AM_CFLAGS) -O2 -g
-syscall_thread_attribution_LDADD = -lpthread
 
 # Shim loaded by runtime_obj_skip_py.py via ctypes. Built unconditionally;
 # the test's prereq skips it if the .so is missing.
