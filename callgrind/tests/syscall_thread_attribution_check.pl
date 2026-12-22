@@ -14,10 +14,11 @@ my $worker_syscount = 0;
 my $worker_systime  = 0;
 my $max_systime     = 0;
 my $worker_thread_systime = 0;
+my $found_worker = 0;
 
 for my $file (@files) {
     open(my $fh, '<', $file) or die "$file: $!\n";
-    my ($file_systime, $saw_worker, $in_worker) = (0, 0, 0);
+    my ($file_systime, $saw_worker, $in_worker, $skip_next_cost) = (0, 0, 0, 0);
     while (<$fh>) {
         chomp;
         if (/^events:\s*(.+)$/) {
@@ -36,10 +37,22 @@ for my $file (@files) {
             my $fn = $1;
             $in_worker = ($fn =~ /\bworker_fn\b/) ? 1 : 0;
             $saw_worker = 1 if $in_worker;
-        } elsif (/^(?:cfn|calls|cob|cfi|cfl)=/) {
-            # Ignore call-edge lines; we only want self costs of worker_fn.
+            $found_worker = 1 if $in_worker;
+            $skip_next_cost = 0;
+        } elsif (/^\s*$/) {
+            $in_worker = 0;
+            $skip_next_cost = 0;
+        } elsif (/^calls=/) {
+            # The cost line immediately following calls= is an inclusive
+            # call-edge cost, not a self cost of worker_fn.
+            $skip_next_cost = 1;
+        } elsif (/^(?:cfn|cob|cfi|cfl|ob|fi|fl|fe|jcnd|jump)=/) {
             next;
-        } elsif ($in_worker && /^\d+\s+(.+)$/) {
+        } elsif ($in_worker && /^(?:\*|[+-]?\d+|0x[0-9a-fA-F]+)\s+(.+)$/) {
+            if ($skip_next_cost) {
+                $skip_next_cost = 0;
+                next;
+            }
             my @v = split /\s+/, $1;
             $worker_syscount += $v[$events_idx_syscount] // 0;
             $worker_systime  += $v[$events_idx_systime]  // 0;
@@ -51,6 +64,8 @@ for my $file (@files) {
 
 die "sysCount/sysTime events not found\n"
     unless defined $events_idx_syscount && defined $events_idx_systime;
+die "worker_fn not found in callgrind output\n"
+    unless $found_worker;
 
 if ($worker_syscount != 0 || $worker_systime != 0) {
     print "FAIL: worker_fn charged sysCount=$worker_syscount sysTime=$worker_systime\n";

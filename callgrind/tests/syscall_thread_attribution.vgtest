@@ -1,4 +1,4 @@
 prog: syscall_thread_attribution
-vgopts: --compress-strings=no --collect-systime=usec --separate-threads=yes --callgrind-out-file=callgrind.syscall_thread_attribution.out
+vgopts: --compress-strings=no --compress-pos=no --collect-systime=usec --separate-threads=yes --callgrind-out-file=callgrind.syscall_thread_attribution.out
 post: perl ./syscall_thread_attribution_check.pl callgrind.syscall_thread_attribution.out
 cleanup: rm -f callgrind.syscall_thread_attribution.out*
