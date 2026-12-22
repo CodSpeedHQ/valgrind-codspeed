@@ -41,6 +41,8 @@ EXTRA_DIST = \
 	notpower2-use.vgtest notpower2-use.stderr.exp \
 	threads.vgtest threads.stderr.exp \
 	threads-use.vgtest threads-use.stderr.exp \
+	syscall_thread_attribution.vgtest syscall_thread_attribution.stderr.exp \
+	syscall_thread_attribution.post.exp syscall_thread_attribution_check.pl \
 	find-source.vgtest find-source.stderr.exp find-source.post.exp \
 	inline-samefile.vgtest inline-samefile.stderr.exp inline-samefile.stdout.exp inline-samefile.post.exp \
 	inline-crossfile.vgtest inline-crossfile.stderr.exp inline-crossfile.stdout.exp inline-crossfile.post.exp \
@@ -60,7 +62,7 @@ EXTRA_DIST = \
 	dedup_hash.vgtest dedup_hash.stderr.exp dedup_hash.stdout.exp
 
 check_PROGRAMS = clreq register_desc register_desc_threads find_debuginfo simwork threads inline-samefile inline-crossfile runtime_obj_skip_c runtime_obj_skip_underflow deterministic_rng rep_bulk debuginfo_strings \
-	cycledecode_cache dedup_hash debuginfo_inline_names
+	cycledecode_cache dedup_hash debuginfo_inline_names syscall_thread_attribution
 if HAVE_PR_GET_AUXV
 check_PROGRAMS += prctl_get_auxv
 endif
@@ -90,6 +92,8 @@ cycledecode_cache_LDADD = @CAPSTONE_LIBS@
 dedup_hash_CFLAGS = $(AM_CFLAGS) -O2
 
 threads_LDADD = -lpthread
+syscall_thread_attribution_CFLAGS = $(AM_CFLAGS) -O2 -g
+syscall_thread_attribution_LDADD = -lpthread
 deterministic_rng_LDADD = -lpthread
 register_desc_threads_LDADD = -lpthread
 
