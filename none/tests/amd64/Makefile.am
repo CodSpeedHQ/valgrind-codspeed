@@ -49,6 +49,7 @@ EXTRA_DIST = \
 	cet_nops.vgtest cet_nops.stdout.exp cet_nops.stderr.exp \
 	clc.vgtest clc.stdout.exp clc.stderr.exp \
 	crc32.vgtest crc32.stdout.exp crc32.stderr.exp \
+	cpuid_adx.vgtest cpuid_adx.stdout.exp cpuid_adx.stderr.exp \
 	cmpxchg.vgtest cmpxchg.stdout.exp cmpxchg.stderr.exp \
 	f16c.vgtest f16c.stderr.exp f16c.stdout.exp \
 	faultstatus.disabled faultstatus.stderr.exp \
@@ -114,6 +115,7 @@ check_PROGRAMS = \
 	cet_nops \
 	clc \
 	cmpxchg \
+	cpuid_adx \
 	deterministic_rng \
 	getseg \
 	$(INSN_TESTS) \

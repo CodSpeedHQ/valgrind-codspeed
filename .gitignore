@@ -1747,6 +1747,7 @@
 /none/tests/amd64/cet_nops
 /none/tests/amd64/clc
 /none/tests/amd64/cmpxchg
+/none/tests/amd64/cpuid_adx
 /none/tests/amd64/crc32
 /none/tests/amd64/deterministic_rng
 /none/tests/amd64/f16c

@@ -3592,11 +3592,12 @@ void amd64g_dirtyhelper_CPUID_avx2 ( VexGuestAMD64State* st,
          break;
       case 0x00000007:
          switch (old_ecx) {
-            /* Don't advertise FSGSBASE support, bit 0 in EBX.  */
+            /* Don't advertise FSGSBASE support, bit 0 in EBX.  Advertise ADX,
+               bit 19: ADCX and ADOX don't need the host's support.  */
 
             case 0x00000000: {
                UInt ebx_extra = hasRDSEED ? (1U << 18) : 0;
-               SET_ABCD(0x00000000, 0x000027aa | ebx_extra,
+               SET_ABCD(0x00000000, 0x000827aa | ebx_extra,
                         0x00000000, 0x00000000); break;
                              }
             default:         SET_ABCD(0x00000000, 0x00000000,

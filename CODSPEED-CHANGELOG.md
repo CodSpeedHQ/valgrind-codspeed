@@ -42,6 +42,13 @@ was also corrected from `ID_AA64ZFR0_EL1`.
 `MRS` reads of `TPIDRRO_EL0` now return 0 instead of raising SIGILL,
 matching Linux on AArch64.
 
+### amd64: report ADX in CPUID
+
+VEX runs `ADCX` and `ADOX` on every host, but the emulated CPUID did not
+report ADX. Programs that check for it, such as portable builds of blst, ran
+their slower code without ADX under Valgrind. CPUID now sets the ADX bit on
+hosts with AVX2.
+
 ## Features
 
 ### arm64: SHA-3 instructions (FEAT_SHA3)
